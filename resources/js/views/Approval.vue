@@ -98,8 +98,7 @@
       @toggle-can-approve="({ role, value }) => role.can_approve = value"
       @toggle-can-report="({ role, value }) => role.can_report = value"
       @toggle-can-approve-unlock="({ role, value }) => role.can_approve_unlock = value"
-      @toggle-can-add-data="({ role, value }) => role.can_add_data = value"
-      @toggle-can-delete-data="({ role, value }) => role.can_delete_data = value"
+      @toggle-data-permissions="({ role, value }) => role.data_permissions = value"
     />
 
     <ApprovalUnlockPanel
@@ -157,6 +156,13 @@
       @open-details="openDetails"
       @open-notes="openNotes"
       @open-decide="({ item, decision }) => openDecide(item, decision)"
+      :select-mode="bulkSelectMode"
+      :selected-ids="selectedRecordIds"
+      @toggle-select-mode="toggleBulkSelectMode"
+      @toggle-select="toggleBulkSelect"
+      @select-all-decidable="selectAllDecidable"
+      @clear-selection="clearBulkSelection"
+      @bulk-decide="openBulkDecide"
     />
   </div>
 
@@ -168,6 +174,18 @@
     :loading="deciding"
     @close="decideModal.show = false"
     @submit="submitDecision"
+  />
+
+  <!-- Bulk Decide Modal -->
+  <ApprovalBulkDecideModal
+    :show="bulkModal.show"
+    :decision="bulkModal.decision"
+    :items="bulkModal.items"
+    :errors="bulkModal.errors"
+    :loading="bulkModal.loading"
+    @close="bulkModal.show = false"
+    @submit="submitBulkDecision"
+    @remove="removeFromBulk"
   />
 
   <!-- Detail Actions Modal -->
@@ -197,6 +215,7 @@ import PageHeader from '../components/PageHeader.vue';
 import Button from '../../views/components/ui/button/Button.vue';
 import ApprovalDecideModal from '../components/ApprovalDecideModal.vue';
 import ApprovalDetailModal from '../components/ApprovalDetailModal.vue';
+import ApprovalBulkDecideModal from '../components/ApprovalBulkDecideModal.vue';
 import ApprovalNotesModal from '../components/ApprovalNotesModal.vue';
 import ApprovalListPanel from '../components/ApprovalListPanel.vue';
 import ApprovalFlowPanel from '../components/ApprovalFlowPanel.vue';
@@ -231,9 +250,14 @@ const flowStepsBackup = ref([]);
 
 const localRoles = ref([]);
 const rolesBackup = ref([]);
-const newRole = ref({ name: '', display_name: '', can_approve: true, can_report: false, can_approve_unlock: false, can_add_data: false, can_delete_data: false, is_active: true });
+const newRole = ref({ name: '', display_name: '', can_approve: true, can_report: false, can_approve_unlock: false, data_permissions: [], is_active: true });
 const roleConfigLoading = ref(false);
 const roleEditMode = ref(false);
+const cloneRole = r => ({
+  ...r,
+  required_difficulties: [...(r.required_difficulties || [])],
+  data_permissions: [...(r.data_permissions || [])],
+});
 
 const difficultyOptions = [
   { value: 'berat', label: 'Berat' },
@@ -303,8 +327,8 @@ const loadData = async () => {
     ]);
     items.value = Array.isArray(approvalsRes.data) ? approvalsRes.data : [];
     roles.value = Array.isArray(rolesRes.data) ? rolesRes.data : [];
-    localRoles.value = roles.value.map(r => ({ ...r, required_difficulties: r.required_difficulties || [] }));
-    rolesBackup.value = roles.value.map(r => ({ ...r, required_difficulties: [...(r.required_difficulties || [])] }));
+    localRoles.value = roles.value.map(cloneRole);
+    rolesBackup.value = roles.value.map(cloneRole);
     localFlowSteps.value = Array.isArray(flowConfigRes.data?.steps) ? flowConfigRes.data.steps.map(s => ({ ...s })) : [];
     flowStepsBackup.value = localFlowSteps.value.map(s => ({ ...s }));
   } catch (e) {
@@ -491,6 +515,73 @@ const submitDecision = async (notes) => {
     }
 };
 
+// Mode Pilih & bulk approve. State dipegang di sini, panel dan modal hanya menampilkan.
+const bulkSelectMode = ref(false);
+const selectedItems = ref([]);
+const selectedRecordIds = computed(() => selectedItems.value.map(item => item.record_id));
+const bulkModal = ref({ show: false, decision: 'approved', items: [], errors: {}, loading: false });
+
+const toggleBulkSelectMode = () => {
+  bulkSelectMode.value = !bulkSelectMode.value;
+  if (!bulkSelectMode.value) selectedItems.value = [];
+};
+
+const toggleBulkSelect = (row) => {
+  if (!canDecide(row)) return;
+  const exists = selectedRecordIds.value.includes(row.record_id);
+  selectedItems.value = exists
+    ? selectedItems.value.filter(item => item.record_id !== row.record_id)
+    : [...selectedItems.value, row];
+};
+
+const selectAllDecidable = () => {
+  selectedItems.value = filteredItems.value.filter(canDecide);
+};
+
+const clearBulkSelection = () => {
+  selectedItems.value = [];
+};
+
+const openBulkDecide = (decision) => {
+  if (selectedItems.value.length === 0) return;
+  bulkModal.value = { show: true, decision, items: [...selectedItems.value], errors: {}, loading: false };
+};
+
+const removeFromBulk = (recordId) => {
+  bulkModal.value.items = bulkModal.value.items.filter(item => item.record_id !== recordId);
+  selectedItems.value = selectedItems.value.filter(item => item.record_id !== recordId);
+};
+
+const submitBulkDecision = async ({ decision, items }) => {
+  bulkModal.value.loading = true;
+  try {
+    const res = await axios.post('/api/approvals/bulk-decide', { decision, items });
+    const { success_count, failed_count, results } = res.data;
+
+    const succeededIds = results.filter(r => r.ok).map(r => r.record_id);
+    const errors = Object.fromEntries(results.filter(r => !r.ok).map(r => [r.record_id, r.message]));
+
+    // Yang berhasil keluar dari daftar. Yang gagal tetap terpilih agar bisa dicoba lagi.
+    selectedItems.value = selectedItems.value.filter(item => !succeededIds.includes(item.record_id));
+    bulkModal.value.items = bulkModal.value.items.filter(item => !succeededIds.includes(item.record_id));
+    bulkModal.value.errors = errors;
+
+    const decisionText = decision === 'approved' ? 'disetujui' : 'ditolak';
+    if (failed_count === 0) {
+      bulkModal.value.show = false;
+      bulkSelectMode.value = false;
+      showAlert('success', 'Berhasil', `${success_count} laporan berhasil ${decisionText}.`);
+    } else {
+      showAlert('warning', 'Sebagian Gagal', `${success_count} laporan ${decisionText}, ${failed_count} gagal. Periksa pesan di setiap laporan.`);
+    }
+    await loadData();
+  } catch (e) {
+    showAlert('error', 'Gagal Memproses', e.response?.data?.message || e.message);
+  } finally {
+    bulkModal.value.loading = false;
+  }
+};
+
 const canDecide = (item) => {
   if (!item || !item.approval_status || !item.pending_role) return false;
   const role = currentUser.value?.role;
@@ -656,7 +747,7 @@ const addNewRole = async () => {
   roleConfigLoading.value = true;
   try {
     await axios.post('/api/roles', { ...newRole.value });
-    newRole.value = { name: '', display_name: '', can_approve: true, can_report: false, can_approve_unlock: false, can_add_data: false, can_delete_data: false, is_active: true };
+    newRole.value = { name: '', display_name: '', can_approve: true, can_report: false, can_approve_unlock: false, data_permissions: [], is_active: true };
     await loadData();
     showAlert('success', 'Berhasil', 'Role baru berhasil ditambahkan.');
   } catch (e) {
@@ -667,7 +758,7 @@ const addNewRole = async () => {
 };
 
 const cancelRoleEdit = () => {
-  localRoles.value = rolesBackup.value.map(r => ({ ...r, required_difficulties: [...(r.required_difficulties || [])] }));
+  localRoles.value = rolesBackup.value.map(cloneRole);
   roleEditMode.value = false;
 };
 
@@ -682,8 +773,7 @@ const saveAllRoles = async () => {
         can_approve: r.can_approve,
         can_report: r.can_report,
         can_approve_unlock: r.can_approve_unlock || false,
-        can_add_data: r.can_add_data || false,
-        can_delete_data: r.can_delete_data || false,
+        data_permissions: r.data_permissions || [],
         required_difficulties: r.required_difficulties || [],
       }))
     });

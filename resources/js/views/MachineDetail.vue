@@ -25,7 +25,7 @@
           Buat Laporan Baru
         </Button>
         <Button
-          v-if="canAddData"
+          v-if="can('machine.edit')"
           @click="openEditMachine"
           class="bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium shadow-sm gap-2 hover:cursor-pointer"
         >
@@ -75,10 +75,11 @@
 
     <MachineDetailTabs
       :components="machine.components ?? []"
-      :is-admin="isAdmin"
       :is-manager-or-admin="isManagerOrAdmin"
-      :can-add-data="canAddData"
-      :can-delete-data="canDeleteData"
+      :can-create-component="can('component.create')"
+      :can-edit-component="can('component.edit')"
+      :can-delete-component="can('component.delete')"
+      :can-import-component="can('component.import')"
       :get-color-theme="getColorTheme"
       :format-date="formatDate"
       :get-last-replacement="getLastReplacementDate"
@@ -172,7 +173,7 @@ const props = defineProps({
   }
 });
 
-const { isManagerOrAdmin, isAdmin, user: authUser, canAddData, canDeleteData } = useAuth();
+const { isManagerOrAdmin, isAdmin, user: authUser, can } = useAuth();
 const machine = ref(props.machine || props.initialMachine);
 const loading = ref(!machine.value);
 const roles = ref([]);
@@ -1469,13 +1470,13 @@ const getActionTypeClass = (type) => {
 
 // Component CRUD functions
 const openAddComponent = () => {
-  if (!canAddData.value) return;
+  if (!can('component.create')) return;
   editingComponent.value = null;
   showComponentForm.value = true;
 };
 
 const openEditComponent = (comp) => {
-  if (!canAddData.value) return;
+  if (!can('component.edit')) return;
   editingComponent.value = comp;
   showComponentForm.value = true;
 };
@@ -1498,7 +1499,7 @@ const onIndicatorImported = async () => {
 };
 
 const deleteComponent = async (comp) => {
-  if (!canDeleteData.value) return;
+  if (!can('component.delete')) return;
   const ok = await showConfirm('Hapus Komponen Mesin', `Apakah Anda yakin ingin menghapus "${comp.name}"? Semua data terkait (komponen, jadwal, riwayat) akan ikut terhapus.`);
   if (!ok) return;
   try {
@@ -1542,7 +1543,7 @@ const filteredComponents = computed(() => {
 
 // Machine edit functions
 const openEditMachine = () => {
-  if (!canAddData.value) return;
+  if (!can('machine.edit')) return;
   showMachineEdit.value = true;
 };
 

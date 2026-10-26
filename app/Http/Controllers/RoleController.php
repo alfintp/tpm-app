@@ -22,6 +22,7 @@ class RoleController extends Controller
             'can_approve_unlock' => $r->can_approve_unlock,
             'can_add_data' => $r->can_add_data,
             'can_delete_data' => $r->can_delete_data,
+            'data_permissions' => $r->data_permissions ?? [],
             'required_difficulties' => $r->required_difficulties ?? [],
             'is_active' => $r->is_active,
         ]));
@@ -42,8 +43,12 @@ class RoleController extends Controller
             'can_approve_unlock' => 'nullable|boolean',
             'can_add_data' => 'nullable|boolean',
             'can_delete_data' => 'nullable|boolean',
+            'data_permissions' => 'nullable|array',
+            'data_permissions.*' => ['string', Rule::in(Role::DATA_PERMISSIONS)],
             'required_difficulties' => 'nullable|array',
         ]);
+
+        $dataPermissions = $this->sanitizeDataPermissions($validated['data_permissions'] ?? []);
 
         $role = Role::create([
             'name' => $validated['name'],
@@ -51,8 +56,9 @@ class RoleController extends Controller
             'can_approve' => $validated['can_approve'],
             'can_report' => $validated['can_report'],
             'can_approve_unlock' => $validated['can_approve_unlock'] ?? false,
-            'can_add_data' => $validated['can_add_data'] ?? false,
-            'can_delete_data' => $validated['can_delete_data'] ?? false,
+            'can_add_data' => $this->hasAnyCreateKey($dataPermissions),
+            'can_delete_data' => $this->hasAnyDeleteKey($dataPermissions),
+            'data_permissions' => $dataPermissions,
             'required_difficulties' => $this->sanitizeDifficulties($validated['required_difficulties'] ?? []),
             'is_active' => true,
         ]);
@@ -74,11 +80,20 @@ class RoleController extends Controller
             'display_name' => 'required|string|max:100',
             'can_approve' => 'required|boolean',
             'can_report' => 'required|boolean',
+            'can_approve_unlock' => 'nullable|boolean',
+            'data_permissions' => 'nullable|array',
+            'data_permissions.*' => ['string', Rule::in(Role::DATA_PERMISSIONS)],
             'required_difficulties' => 'nullable|array',
             'is_active' => 'required|boolean',
         ]);
 
+        $dataPermissions = $this->sanitizeDataPermissions($validated['data_permissions'] ?? []);
+
         $validated['required_difficulties'] = $this->sanitizeDifficulties($validated['required_difficulties'] ?? []);
+        $validated['data_permissions'] = $dataPermissions;
+        $validated['can_approve_unlock'] = $validated['can_approve_unlock'] ?? false;
+        $validated['can_add_data'] = $this->hasAnyCreateKey($dataPermissions);
+        $validated['can_delete_data'] = $this->hasAnyDeleteKey($dataPermissions);
 
         $role->update($validated);
 
@@ -102,6 +117,8 @@ class RoleController extends Controller
             'roles.*.can_approve_unlock' => 'nullable|boolean',
             'roles.*.can_add_data' => 'nullable|boolean',
             'roles.*.can_delete_data' => 'nullable|boolean',
+            'roles.*.data_permissions' => 'nullable|array',
+            'roles.*.data_permissions.*' => ['string', Rule::in(Role::DATA_PERMISSIONS)],
             'roles.*.required_difficulties' => 'nullable|array',
         ]);
 
@@ -166,14 +183,17 @@ class RoleController extends Controller
                     }
                 }
 
+                $dataPermissions = $this->sanitizeDataPermissions($roleData['data_permissions'] ?? []);
+
                 $role->update([
                     'name' => $newName,
                     'display_name' => $roleData['display_name'],
                     'can_approve' => $roleData['can_approve'],
                     'can_report' => $roleData['can_report'],
                     'can_approve_unlock' => $roleData['can_approve_unlock'] ?? false,
-                    'can_add_data' => $roleData['can_add_data'] ?? false,
-                    'can_delete_data' => $roleData['can_delete_data'] ?? false,
+                    'can_add_data' => $this->hasAnyCreateKey($dataPermissions),
+                    'can_delete_data' => $this->hasAnyDeleteKey($dataPermissions),
+                    'data_permissions' => $dataPermissions,
                     'required_difficulties' => $this->sanitizeDifficulties($roleData['required_difficulties'] ?? []),
                 ]);
             }
@@ -186,6 +206,22 @@ class RoleController extends Controller
     {
         $allowed = ['berat', 'sedang', 'ringan', 'none'];
         return array_values(array_filter($items, fn ($v) => in_array($v, $allowed, true)));
+    }
+
+    private function sanitizeDataPermissions(array $items): array
+    {
+        return array_values(array_intersect(Role::DATA_PERMISSIONS, $items));
+    }
+
+    // Flag lama dipertahankan agar kompatibel: true jika ada izin non-delete / delete.
+    private function hasAnyCreateKey(array $keys): bool
+    {
+        return count(array_filter($keys, fn ($k) => !str_ends_with($k, '.delete'))) > 0;
+    }
+
+    private function hasAnyDeleteKey(array $keys): bool
+    {
+        return count(array_filter($keys, fn ($k) => str_ends_with($k, '.delete'))) > 0;
     }
 
     public function destroy(Request $request, $id)

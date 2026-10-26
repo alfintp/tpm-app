@@ -127,7 +127,7 @@ class MachineController extends Controller
     public function store(Request $request)
     {
         $user = $request->user();
-        $canAdd = $user->role === 'admin' || Role::where('name', $user->role)->value('can_add_data');
+        $canAdd = $user->canData('machine.create');
         if (!$canAdd) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
@@ -182,7 +182,7 @@ class MachineController extends Controller
 
     public function bulkStore(Request $request)
     {
-        if ($request->user()->role !== 'admin') {
+        if (!$request->user()->canData('machine.import')) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 
@@ -288,7 +288,7 @@ class MachineController extends Controller
     public function update(Request $request, $id)
     {
         $user = $request->user();
-        $canAdd = $user->role === 'admin' || Role::where('name', $user->role)->value('can_add_data');
+        $canAdd = $user->canData('machine.edit');
         if (!$canAdd) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
@@ -358,7 +358,7 @@ class MachineController extends Controller
     public function destroy(Request $request, $id)
     {
         $user = $request->user();
-        $canDelete = $user->role === 'admin' || Role::where('name', $user->role)->value('can_delete_data');
+        $canDelete = $user->canData('machine.delete');
         if (!$canDelete) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }

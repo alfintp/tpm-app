@@ -46,11 +46,34 @@ class User extends Authenticatable
         'password' => 'hashed',
     ];
 
-    protected $appends = ['is_manager', 'can_approve', 'can_add_data', 'can_delete_data'];
+    protected $appends = ['is_manager', 'can_approve', 'can_add_data', 'can_delete_data', 'data_permissions'];
 
     public function roleRelation()
     {
         return $this->belongsTo(Role::class, 'role', 'name');
+    }
+
+    /**
+     * Admin selalu lolos. Role lain dicek dari data_permissions.
+     */
+    public function canData(string $key): bool
+    {
+        if ($this->role === 'admin') {
+            return true;
+        }
+
+        $role = $this->roleRelation ?? Role::where('name', $this->role)->first();
+
+        return $role?->hasDataPermission($key) ?? false;
+    }
+
+    public function getDataPermissionsAttribute(): array
+    {
+        if ($this->role === 'admin') {
+            return Role::DATA_PERMISSIONS;
+        }
+
+        return $this->roleRelation?->data_permissions ?? [];
     }
 
     public function getIsManagerAttribute(): bool

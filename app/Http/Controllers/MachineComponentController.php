@@ -51,7 +51,7 @@ class MachineComponentController extends Controller
     public function store(Request $request, $machineId)
     {
         $user = $request->user();
-        $canAdd = $user->role === 'admin' || Role::where('name', $user->role)->value('can_add_data');
+        $canAdd = $user->canData('component.create');
         if (!$canAdd) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
@@ -104,7 +104,7 @@ class MachineComponentController extends Controller
 
     public function bulkStore(Request $request, $machineId)
     {
-        if ($request->user()->role !== 'admin') {
+        if (!$request->user()->canData('component.import')) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 
@@ -173,7 +173,7 @@ class MachineComponentController extends Controller
 
     public function bulkStoreGlobal(Request $request)
     {
-        if ($request->user()->role !== 'admin') {
+        if (!$request->user()->canData('component.import')) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 
@@ -261,7 +261,7 @@ class MachineComponentController extends Controller
     public function update(Request $request, $id)
     {
         $user = $request->user();
-        $canAdd = $user->role === 'admin' || Role::where('name', $user->role)->value('can_add_data');
+        $canAdd = $user->canData('component.edit');
         if (!$canAdd) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
@@ -310,7 +310,7 @@ class MachineComponentController extends Controller
     public function destroy(Request $request, $id)
     {
         $user = $request->user();
-        $canDelete = $user->role === 'admin' || Role::where('name', $user->role)->value('can_delete_data');
+        $canDelete = $user->canData('component.delete');
         if (!$canDelete) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
@@ -394,7 +394,7 @@ class MachineComponentController extends Controller
 
     public function bulkImportIndicators(Request $request)
     {
-        if ($request->user()->role !== 'admin') {
+        if (!$request->user()->canData('component.import')) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 

@@ -38,8 +38,8 @@ export function useAuth() {
   const isTechnician = computed(() => role.value === 'technician');
   const isManagerOrAdmin = computed(() => isAdmin.value || isManager.value);
   const isApprover = computed(() => isAdmin.value || (user.value?.can_approve ?? false));
-  const canAddData = computed(() => isAdmin.value || (user.value?.can_add_data ?? false));
-  const canDeleteData = computed(() => isAdmin.value || (user.value?.can_delete_data ?? false));
+  // Cek izin spesifik per bab, mis. can('machine.create'). Admin selalu true.
+  const can = key => isAdmin.value || (user.value?.data_permissions ?? []).includes(key);
   const hasBothCities = computed(() => (user.value?.city ?? 'both') === 'both');
 
   async function login(email, password) {
@@ -141,8 +141,7 @@ export function useAuth() {
     isTechnician,
     isManagerOrAdmin,
     isApprover,
-    canAddData,
-    canDeleteData,
+    can,
     hasBothCities,
     login,
     logout,

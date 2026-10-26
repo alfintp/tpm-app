@@ -64,6 +64,17 @@
       </div>
     </div>
 
+    <!-- Mode Pilih (bulk approve) -->
+    <div class="flex flex-wrap items-center gap-3">
+      <button
+        @click="$emit('toggleSelectMode')"
+        class="px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer"
+        :class="selectMode ? 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600'"
+      >
+        {{ selectMode ? 'Keluar Mode Pilih' : 'Mode Pilih' }}
+      </button>
+    </div>
+
     <!-- Main Table -->
     <DataTable
       :columns="approvalColumns"
@@ -170,7 +181,17 @@
 
       <!-- Slot Aksi -->
       <template #actions="{ row }">
-        <div v-if="canDecide(row)" class="flex flex-nowrap items-center justify-end gap-1.5">
+        <div v-if="selectMode" class="flex items-center justify-end">
+          <input
+            type="checkbox"
+            :checked="selectedIds.includes(row.record_id)"
+            :disabled="!canDecide(row)"
+            :title="canDecide(row) ? 'Pilih laporan' : 'Tidak bisa diproses oleh role Anda'"
+            @change="$emit('toggleSelect', row)"
+            class="w-5 h-5 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
+          />
+        </div>
+        <div v-else-if="canDecide(row)" class="flex flex-nowrap items-center justify-end gap-1.5">
           <Button
             size="sm"
             @click="$emit('openDecide', { item: row, decision: 'approved' })"
@@ -204,6 +225,29 @@
       :total="filteredItems.length"
       :show-per-page-selector="true"
     />
+
+    <!-- Bar bulk (melayang saat ada laporan dipilih) -->
+    <div
+      v-if="selectMode && selectedIds.length > 0"
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center justify-center gap-3 bg-white border border-slate-200 text-slate-600 rounded-2xl shadow-lg px-6 py-4"
+    >
+      <span class="text-sm font-bold text-slate-800">{{ selectedIds.length }} laporan dipilih</span>
+      <div class="h-6 w-px bg-slate-200"></div>
+      <button
+        @click="$emit('clearSelection')"
+        class="text-xs font-semibold text-slate-600 hover:text-slate-800 cursor-pointer transition-colors"
+      >Kosongkan</button>
+      <div class="flex flex-wrap items-center gap-3 ml-2">
+        <button
+          @click="$emit('bulkDecide', 'rejected')"
+          class="px-4 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs font-bold cursor-pointer transition-colors"
+        >Tolak Terpilih</button>
+        <button
+          @click="$emit('bulkDecide', 'approved')"
+          class="px-4 py-2 rounded-xl bg-green-500 hover:bg-green-600 text-white text-xs font-bold cursor-pointer transition-colors"
+        >Setujui Terpilih</button>
+      </div>
+    </div>
   </div>
 </template>
 
@@ -247,9 +291,13 @@ const props = defineProps({
   pendingCount: { type: Number, default: 0 },
   approvedCount: { type: Number, default: 0 },
   rejectedCount: { type: Number, default: 0 },
+  selectMode: { type: Boolean, default: false },
+  selectedIds: { type: Array, default: () => [] },
 });
 
-defineEmits(['update:searchQuery', 'update:activeFilter', 'update:sortOrder', 'update:currentPage', 'update:perPage', 'update:filterMonth', 'update:cityFilter', 'openDetails', 'openNotes', 'openDecide']);
+defineEmits(['update:searchQuery', 'update:activeFilter', 'update:sortOrder', 'update:currentPage', 'update:perPage', 'update:filterMonth', 'update:cityFilter', 'openDetails', 'openNotes', 'openDecide', 'toggleSelectMode', 'toggleSelect', 'selectAllDecidable', 'clearSelection', 'bulkDecide']);
+
+const selectableCount = computed(() => props.filteredItems.filter(props.canDecide).length);
 
 const approvalStats = computed(() => [
   {

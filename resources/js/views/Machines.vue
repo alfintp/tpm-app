@@ -5,7 +5,7 @@
       <template #actions>
         <div class="flex items-center gap-2 flex-wrap md:flex-nowrap">
           <Button
-            v-if="isAdmin"
+            v-if="can('machine.import')"
             @click="triggerMachineImport"
             class="inline-flex flex-row items-center bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold text-sm px-4 py-2 whitespace-nowrap gap-2 hover:cursor-pointer min-w-fit"
           >
@@ -13,7 +13,7 @@
             Import Mesin
           </Button>
           <Button
-            v-if="isAdmin"
+            v-if="can('component.import')"
             @click="triggerComponentImport"
             class="inline-flex flex-row items-center bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-semibold text-sm px-4 py-2 whitespace-nowrap gap-2 hover:cursor-pointer min-w-fit"
           >
@@ -21,7 +21,7 @@
             Import Komponen
           </Button>
           <Button
-            v-if="isAdmin"
+            v-if="can('component.import')"
             @click="showIndicatorImportModal = true"
             class="inline-flex flex-row items-center bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-sm px-4 py-2 whitespace-nowrap gap-2 hover:cursor-pointer min-w-fit"
           >
@@ -44,7 +44,7 @@
             Periode Laporan
           </Button>
           <Button
-            v-if="canAddData"
+            v-if="can('machine.create')"
             @click="openCreate"
             class="inline-flex flex-row items-center bg-linear-to-tr from-brand-brown to-brand-gradation text-white hover:opacity-90 rounded-xl font-semibold text-sm px-4 py-2 whitespace-nowrap gap-2 shadow-md hover:cursor-pointer min-w-fit"
           >
@@ -319,7 +319,7 @@
       <!-- Slot Actions: Hapus -->
       <template #actions="{ row }">
         <button
-          v-if="canDeleteData"
+          v-if="can('machine.delete')"
           @click.stop="deleteMachine(row, $event)"
           class="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
           title="Hapus"
@@ -417,7 +417,7 @@ const props = defineProps({
   }
 });
 
-const { isManagerOrAdmin, isAdmin, user, hasBothCities, canAddData, canDeleteData } = useAuth();
+const { isManagerOrAdmin, isAdmin, user, hasBothCities, can } = useAuth();
 const machines = ref(props.machines || props.initialMachines || []);
 const schedules = ref(props.schedules || props.initialSchedules || []);
 const notifications = ref(props.notifications || props.initialNotifications || []);
@@ -987,7 +987,7 @@ const onSettingsSaved = (newSettings) => {
 
 const deleteMachine = async (machine, event) => {
   event.stopPropagation();
-  if (!canDeleteData.value) return;
+  if (!can('machine.delete')) return;
   const ok = await showConfirm('Hapus Mesin', `Apakah Anda yakin ingin menghapus "${machine.name}"? Semua data terkait (komponen, jadwal, riwayat) akan ikut terhapus.`);
   if (!ok) return;
   try {

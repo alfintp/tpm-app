@@ -282,7 +282,82 @@ class ApprovalController extends Controller
             'notes.min' => 'Alasan penolakan minimal 3 karakter.',
         ]);
 
-        $record = MaintenanceRecord::with(['actions', 'machine', 'approvals'])->findOrFail($recordId);
+        return $this->processDecision($authUser, $recordId, $validated['decision'], $validated['notes'] ?? null);
+    }
+
+    public function bulkDecide(Request $request)
+    {
+        $authUser = $request->user();
+        if (!$authUser) {
+            return response()->json(['message' => 'Unauthorized.'], 401);
+        }
+
+        $roleCanApprove = $authUser->role === 'admin' || Role::active()->where('name', $authUser->role)->value('can_approve');
+        if (!$roleCanApprove) {
+            return response()->json(['message' => 'Role Anda tidak memiliki akses approval.'], 403);
+        }
+
+        $validated = $request->validate([
+            'decision'          => 'required|in:approved,rejected',
+            'items'             => 'required|array|min:1|max:50',
+            'items.*.record_id' => 'required|string|distinct',
+            'items.*.notes'     => 'nullable|string|max:2000',
+        ], [
+            'items.max' => 'Maksimal 50 laporan per proses.',
+        ]);
+
+        $isRejected = $validated['decision'] === 'rejected';
+        $results = [];
+
+        foreach ($validated['items'] as $item) {
+            $recordId = $item['record_id'];
+            $notes = $item['notes'] ?? null;
+
+            if ($isRejected && mb_strlen(trim((string) $notes)) < 3) {
+                $results[] = ['record_id' => $recordId, 'ok' => false, 'code' => 422, 'message' => 'Alasan penolakan wajib diisi minimal 3 karakter.'];
+                continue;
+            }
+
+            // Tiap laporan diproses dalam transaksinya sendiri, jadi yang valid tetap tersimpan meski sebagian gagal.
+            $response = $this->processDecision($authUser, $recordId, $validated['decision'], $notes);
+
+            if ($response->getStatusCode() === 200) {
+                $results[] = ['record_id' => $recordId, 'ok' => true];
+            } else {
+                $results[] = [
+                    'record_id' => $recordId,
+                    'ok' => false,
+                    'code' => $response->getStatusCode(),
+                    'message' => $response->getData(true)['message'] ?? 'Gagal memproses laporan.',
+                ];
+            }
+        }
+
+        $successCount = count(array_filter($results, fn ($r) => $r['ok']));
+
+        if ($successCount > 0) {
+            $decisionWord = $validated['decision'] === 'approved' ? 'Menyetujui' : 'Menolak';
+            ActivityLog::log(
+                "Bulk Decision Laporan ({$validated['decision']})",
+                "{$decisionWord} {$successCount} laporan sekaligus, gagal " . (count($results) - $successCount)
+            );
+        }
+
+        return response()->json([
+            'success_count' => $successCount,
+            'failed_count'  => count($results) - $successCount,
+            'results'       => $results,
+        ]);
+    }
+
+    private function processDecision($authUser, string $recordId, string $decision, ?string $notes)
+    {
+        $validated = ['decision' => $decision, 'notes' => $notes];
+
+        $record = MaintenanceRecord::with(['actions', 'machine', 'approvals'])->find($recordId);
+        if (!$record) {
+            return response()->json(['message' => 'Laporan tidak ditemukan.'], 404);
+        }
 
         $reporterRole = $record->technician?->role ?? 'default';
         $flowSteps = ApprovalFlowStep::active()

@@ -4,7 +4,7 @@
     <PageHeader title="Manajemen Stok" subtitle="Kelola stok suku cadang penggantian komponen">
       <template #actions>
         <button
-          v-if="canAddData"
+          v-if="can('stock.bulk_limit')"
           @click="showBulkLimit = true"
           class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-brand-brown hover:text-brand-brown cursor-pointer"
         >
@@ -12,7 +12,7 @@
           Set Limit Qty
         </button>
         <button
-          v-if="isAdmin"
+          v-if="can('stock.import')"
           @click="showImport = true"
           class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 transition-colors hover:border-brand-brown hover:text-brand-brown cursor-pointer"
         >
@@ -20,7 +20,7 @@
           Import
         </button>
         <button
-          v-if="canAddData"
+          v-if="can('stock.create')"
           @click="openCreate"
           class="inline-flex items-center gap-1.5 rounded-xl bg-brand-gradation text-white px-3 py-2 text-xs font-bold transition-all hover:shadow-md active:scale-95 cursor-pointer"
         >
@@ -191,7 +191,7 @@
           <template #actions="{ row }">
             <div class="flex items-center justify-end gap-1">
               <button
-                v-if="canAddData"
+                v-if="can('stock.restock')"
                 @click="openRestock(row)"
                 class="p-2 text-emerald-500 hover:bg-emerald-50 rounded-lg cursor-pointer transition-colors"
                 title="Restock"
@@ -206,7 +206,7 @@
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
               </button>
               <button
-                v-if="canAddData"
+                v-if="can('stock.edit')"
                 @click="openEdit(row)"
                 class="p-2 text-slate-400 hover:text-brand-gradation hover:bg-brand-cream rounded-lg cursor-pointer transition-colors"
                 title="Edit Stok"
@@ -214,7 +214,7 @@
                 <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
               </button>
               <button
-                v-if="canDeleteData"
+                v-if="can('stock.delete')"
                 @click="deleteStock(row)"
                 class="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
                 title="Hapus Stok"
@@ -429,7 +429,7 @@ const StockImport = defineAsyncComponent(() => import('../components/StockImport
 const BulkSetLimit = defineAsyncComponent(() => import('../components/BulkSetLimit.vue'));
 const StockUsageHistory = defineAsyncComponent(() => import('../components/StockUsageHistory.vue'));
 
-const { isAdmin, canAddData, canDeleteData } = useAuth();
+const { can } = useAuth();
 
 const stocks = ref([]);
 const machines = ref([]);

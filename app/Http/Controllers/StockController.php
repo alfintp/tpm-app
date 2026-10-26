@@ -80,7 +80,7 @@ class StockController extends Controller
     public function store(Request $request)
     {
         $user = $request->user();
-        $canAdd = $user->role === 'admin' || Role::where('name', $user->role)->value('can_add_data');
+        $canAdd = $user->canData('stock.create');
         if (!$canAdd) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
@@ -107,7 +107,7 @@ class StockController extends Controller
     public function update(Request $request, $id)
     {
         $user = $request->user();
-        $canAdd = $user->role === 'admin' || Role::where('name', $user->role)->value('can_add_data');
+        $canAdd = $user->canData('stock.edit');
         if (!$canAdd) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
@@ -135,7 +135,7 @@ class StockController extends Controller
     public function destroy(Request $request, $id)
     {
         $user = $request->user();
-        $canDelete = $user->role === 'admin' || Role::where('name', $user->role)->value('can_delete_data');
+        $canDelete = $user->canData('stock.delete');
         if (!$canDelete) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
@@ -156,7 +156,7 @@ class StockController extends Controller
 
     public function import(Request $request)
     {
-        if ($request->user()->role !== 'admin') {
+        if (!$request->user()->canData('stock.import')) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 
@@ -214,7 +214,7 @@ class StockController extends Controller
 
     public function bulkLimit(Request $request)
     {
-        if ($request->user()->role !== 'admin') {
+        if (!$request->user()->canData('stock.bulk_limit')) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 
@@ -244,7 +244,7 @@ class StockController extends Controller
 
     public function restock(Request $request, $id)
     {
-        if ($request->user()->role !== 'admin') {
+        if (!$request->user()->canData('stock.restock')) {
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 

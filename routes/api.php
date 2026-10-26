@@ -91,6 +91,7 @@ Route::middleware('auth:sanctum')->group(function () {
 
     // Approvals
     Route::get('/approvals', [ApprovalController::class, 'index']);
+    Route::post('/approvals/bulk-decide', [ApprovalController::class, 'bulkDecide']);
     Route::get('/approvals/{recordId}', [ApprovalController::class, 'show']);
     Route::post('/approvals/{recordId}/decide', [ApprovalController::class, 'decide']);
     Route::get('/approval-flow', [ApprovalController::class, 'flowConfig']);
