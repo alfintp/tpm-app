@@ -2,8 +2,8 @@ node_modules
 vendor
 .git
 .gitignore
-.env
-.env.*
+.env.lab
+.env.prod
 !.env.example
 playwright-report
 test-results

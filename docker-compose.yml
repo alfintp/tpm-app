@@ -64,16 +64,34 @@ services:
       timeout: 5s
       retries: 5
 
-  # --- Cloudflare Tunnel (expose app ke internet via domain) ---
-  cloudflared:
-    image: cloudflare/cloudflared:latest
-    container_name: tpm-cloudflared
+  # --- phpMyAdmin ---
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin:latest
+    container_name: tpm-phpmyadmin
     restart: unless-stopped
-    command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
+    ports:
+      - "8081:80"
+    environment:
+      PMA_HOST: mysql
+      PMA_PORT: 3306
+      PMA_USER: root
+      PMA_PASSWORD: ${DB_ROOT_PASSWORD:-root_pass_123}
+      UPLOAD_LIMIT: 256M
     networks:
       - tpm-net
     depends_on:
-      - nginx
+      - mysql
+
+  # --- Cloudflare Tunnel (expose app ke internet via domain) ---
+  # cloudflared:
+  #   image: cloudflare/cloudflared:latest
+  #   container_name: tpm-cloudflared
+  #   restart: unless-stopped
+  #   command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
+  #   networks:
+  #     - tpm-net
+  #   depends_on:
+  #     - nginx
 
 # --- Networks ---
 networks:
