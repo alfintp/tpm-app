@@ -251,12 +251,12 @@
       table-class="table-fixed"
       :paginate="true"
       :current-page="currentPage"
-      :total-rows="totalMachines"
+      :total-rows="filtered.length"
       :per-page="perPage"
       :show-per-page-selector="true"
       :per-page-options="[5, 10, 15, 20, 30, 50]"
-      @update:current-page="handlePageChange"
-      @update:per-page="handlePerPageChange"
+      @update:current-page="currentPage = $event"
+      @update:per-page="perPage = $event"
       actions-label=""
       actions-width="w-16"
       row-clickable
@@ -421,7 +421,6 @@ const { isManagerOrAdmin, isAdmin, user, hasBothCities, can } = useAuth();
 const machines = ref(props.machines || props.initialMachines || []);
 const schedules = ref(props.schedules || props.initialSchedules || []);
 const notifications = ref(props.notifications || props.initialNotifications || []);
-const totalMachines = ref(0); // Total count from server
 const loading = ref(!props.machines && !props.initialMachines);
 const search = ref('');
 const filterSchedule = ref('');
@@ -498,12 +497,11 @@ const showMaintenanceWindowModal = ref(false);
 const loadData = async () => {
   try {
     const [machinesRes, notifRes, settingsRes] = await Promise.all([
-      axios.get('/api/machines', { params: { page: currentPage.value, per_page: perPage.value } }),
+      axios.get('/api/machines'),
       axios.get('/api/schedules/notifications'),
       axios.get('/api/settings/maintenance-window')
     ]);
-    machines.value = machinesRes.data.data; // Extract data from paginated response
-    totalMachines.value = machinesRes.data.meta.total; // Store total count from server
+    machines.value = machinesRes.data;
     notifications.value = notifRes.data;
     alertDaysBefore.value = settingsRes.data.alert_days_before ?? 7;
     daysBeforeSetting.value = settingsRes.data.days_before ?? 2;
@@ -960,21 +958,9 @@ const filtered = computed(() => {
 });
 
 const paginatedMachines = computed(() => {
-  // Apply client-side filters to paginated machines from server
-  let list = filtered.value.slice(0); // Copy filtered list for current page
-  return list;
+  const start = (currentPage.value - 1) * perPage.value;
+  return filtered.value.slice(start, start + perPage.value);
 });
-
-const handlePageChange = (page) => {
-  currentPage.value = page;
-  loadData();
-};
-
-const handlePerPageChange = (newPerPage) => {
-  perPage.value = newPerPage;
-  currentPage.value = 1;
-  loadData();
-};
 
 watch(filterKota, () => {
   clearLocationFilter();
@@ -985,10 +971,7 @@ watch(selectedLocation, () => {
   clearMachineFilter();
 });
 
-watch([search, filterSchedule, filterStatus, sortBy, filterKota, selectedLocation, selectedMachineId, machineSearch], () => {
-  currentPage.value = 1;
-  // Note: filters apply to current page locally, for full accuracy would need server-side filtering
-});
+watch([search, filterSchedule, filterStatus, sortBy, filterKota, selectedLocation, selectedMachineId, machineSearch, perPage], () => { currentPage.value = 1; });
 
 const openCreate = () => { showCreate.value = true; };
 const onMachineSaved = async () => {
