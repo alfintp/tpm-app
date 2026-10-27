@@ -18,70 +18,67 @@ class MachineController extends Controller
     {
         $authUser = auth('sanctum')->user();
         $lite = $request->boolean('lite', false);
+        $perPage = $request->integer('per_page', 20);
+        $page = $request->integer('page', 1);
 
-        if ($lite) {
-            $query = Machine::with([
-                'schedules:id,machine_id,schedule_type,interval_days,next_due_date,is_active',
-                'schedules.occurrences:id,schedule_id,period_year,period_month,due_date,original_date,is_shifted',
-            ])->withCount('components as components_count')
-                ->select(['id', 'kode', 'name', 'kota', 'location', 'condition_pct', 'status', 'pic_mesin_id']);
-        } else {
-            $query = Machine::with([
-                'schedules:id,machine_id,schedule_type,interval_days,next_due_date,is_active',
-                'schedules.occurrences:id,schedule_id,period_year,period_month,due_date,original_date,is_shifted',
-                'picMesin:id,full_name,email',
-            ])->select([
-                'id', 'kode', 'name', 'condition_pct', 'location', 'kota', 'import_order',
-                'status', 'is_locked', 'pic_mesin_id', 'maintenance_duration',
-                'unlock_status', 'unlock_approved_at', 'unlock_expires_at',
-                DB::raw('(SELECT COUNT(*) FROM machine_components WHERE machine_components.machine_id = machines.id) as components_count'),
-            ]);
+        $query = Machine::with([
+            'schedules:id,machine_id,schedule_type,interval_days,next_due_date,is_active',
+            'schedules.occurrences:id,schedule_id,period_year,period_month,due_date,original_date,is_shifted',
+        ])->withCount('components as components_count');
+
+        if (!$lite) {
+            $query->with('picMesin:id,full_name,email');
         }
+
+        $query->select([
+            'id', 'kode', 'name', 'condition_pct', 'location', 'kota', 'import_order',
+            'status', 'is_locked', 'pic_mesin_id', 'maintenance_duration',
+            'unlock_status', 'unlock_approved_at', 'unlock_expires_at',
+        ]);
 
         // Filter machines by user's assigned city (unless city is 'both')
         if ($authUser && isset($authUser->city) && $authUser->city !== 'both') {
             $query->where('kota', $authUser->city);
         }
 
-        if ($lite) {
-            $machines = $query->get();
-            $machineIds = $machines->pluck('id');
+        // Get total count before pagination (for frontend to know total records)
+        $total = $query->count();
+
+        // Paginate
+        $machines = $query->orderBy('import_order')->paginate($perPage, ['*'], 'page', $page);
+        $machineIds = $machines->pluck('id');
+
+        // Load maintenance records (completed) for all paginated machines
+        if (!$lite) {
             $records = \App\Models\MaintenanceRecord::whereIn('machine_id', $machineIds)
                 ->where('status', 'completed')
                 ->select(['id', 'machine_id', 'schedule_id', 'technician_id', 'maintenance_date', 'scheduled_period_date', 'is_unscheduled', 'is_late', 'notes', 'status'])
                 ->with([
                     'actions:id,record_id,machine_component_id,action_type,condition_before_pct,condition_after_pct,description',
+                    'actions.component:id,name,specification,difficulty,last_condition_pct',
+                    'actions.indicatorValues:id,maintenance_action_id,component_indicator_id,value',
+                    'actions.indicatorValues.indicator:id,name,description',
+                    'latestApproval:id,record_id,decision',
+                    'technician:id,full_name',
                 ])
                 ->get()
                 ->groupBy('machine_id');
+
             $machines->each(function ($machine) use ($records) {
                 $machine->setRelation('records', $records->get($machine->id, collect()));
             });
-            return response()->json($machines);
         }
 
-        $machines = $query->get();
-
-        $machineIds = $machines->pluck('id');
-        $records = \App\Models\MaintenanceRecord::whereIn('machine_id', $machineIds)
-            ->where('status', 'completed')
-            ->select(['id', 'machine_id', 'schedule_id', 'technician_id', 'maintenance_date', 'scheduled_period_date', 'is_unscheduled', 'is_late', 'notes', 'status'])
-            ->with([
-                'actions:id,record_id,machine_component_id,action_type,condition_before_pct,condition_after_pct,description',
-                'actions.component:id,name,specification,difficulty,last_condition_pct',
-                'actions.indicatorValues:id,maintenance_action_id,component_indicator_id,value',
-                'actions.indicatorValues.indicator:id,name,description',
-                'latestApproval:id,record_id,decision',
-                'technician:id,full_name',
-            ])
-            ->get()
-            ->groupBy('machine_id');
-
-        $machines->each(function ($machine) use ($records) {
-            $machine->setRelation('records', $records->get($machine->id, collect()));
-        });
-
-        return response()->json($machines);
+        // Return with pagination metadata
+        return response()->json([
+            'data' => $machines->items(),
+            'meta' => [
+                'current_page' => $machines->currentPage(),
+                'per_page' => $machines->perPage(),
+                'total' => $total,
+                'last_page' => $machines->lastPage(),
+            ],
+        ]);
     }
 
     /**
