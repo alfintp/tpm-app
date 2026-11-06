@@ -357,6 +357,7 @@ class MachineController extends Controller
         ])->validate();
 
         $machine->update($validated);
+        $cityChanged = $machine->wasChanged('kota');
 
         ActivityLog::log('Edit Mesin', "Memperbarui data mesin: {$machine->name}");
 
@@ -369,11 +370,16 @@ class MachineController extends Controller
                     ->where('schedule_type', 'preventive')
                     ->first();
 
+                $needsRegenerate = $cityChanged;
                 if ($schedule) {
                     $schedule->update([
                         'interval_days' => $validated['maintenance_duration'],
                     ]);
+                    // Rebuilding the whole city's occurrences is only needed when
+                    // the frequency (or the city) actually changed.
+                    $needsRegenerate = $needsRegenerate || $schedule->wasChanged('interval_days');
                 } else {
+                    $needsRegenerate = true;
                     $schedule = MaintenanceSchedule::create([
                         'machine_id' => $machine->id,
                         'schedule_type' => 'preventive',
@@ -383,7 +389,9 @@ class MachineController extends Controller
                     ]);
                 }
 
-                app(\App\Services\ScheduleOccurrenceGenerator::class)->regenerateForSchedule($schedule);
+                if ($needsRegenerate) {
+                    app(\App\Services\ScheduleOccurrenceGenerator::class)->regenerateForSchedule($schedule);
+                }
             } else {
                 // Explicitly set to null/empty — remove the preventive schedule
                 MaintenanceSchedule::where('machine_id', $machine->id)
@@ -487,10 +495,14 @@ class MachineController extends Controller
             ->latest()
             ->first();
 
+        // "Akhir bulan ini" menurut waktu lokal (WIB), disimpan dalam zona waktu aplikasi (UTC).
+        // Tanpa ini, now()->endOfMonth() jatuh di 23:59 UTC = 06:59 WIB tanggal 1 bulan berikutnya.
+        $unlockExpiresAt = now('Asia/Jakarta')->endOfMonth()->setTimezone(config('app.timezone'));
+
         if ($validated['decision'] === 'approved') {
             $machine->update([
                 'unlock_status' => 'approved',
-                'unlock_expires_at' => now()->endOfMonth(),
+                'unlock_expires_at' => $unlockExpiresAt,
                 'unlock_approved_by_id' => $user->id,
                 'unlock_approved_at' => now(),
                 'unlock_approval_notes' => $validated['notes'] ?? null,
@@ -515,7 +527,7 @@ class MachineController extends Controller
                 'approved_by_id' => $user->id,
                 'approved_at' => now(),
                 'approval_notes' => $validated['notes'] ?? null,
-                'expires_at' => $validated['decision'] === 'approved' ? now()->endOfMonth() : null,
+                'expires_at' => $validated['decision'] === 'approved' ? $unlockExpiresAt : null,
             ]);
         }
 

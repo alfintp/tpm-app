@@ -111,8 +111,30 @@ const logTypes = [
   { value: 'user', label: 'User & Auth' },
   { value: 'machine', label: 'Mesin' },
   { value: 'component', label: 'Komponen' },
-  { value: 'report', label: 'Laporan & Approval' }
+  { value: 'stock', label: 'Stok' },
+  { value: 'report', label: 'Laporan & Approval' },
+  { value: 'other', label: 'Lainnya' }
 ];
+
+// Aturan kategori berdasarkan nama aktivitas (huruf kecil).
+const categoryMatchers = {
+  user: act => act.includes('user') || act.includes('role') || act.includes('pendaftaran') || act.includes('login') || act.includes('logout'),
+  // Pengajuan/persetujuan buka kunci adalah aktivitas pada mesin.
+  machine: act => act.includes('mesin') || act.includes('machine') || act.includes('unlock'),
+  component: act => act.includes('komponen') || act.includes('component'),
+  stock: act => act.includes('stok') || act.includes('stock'),
+  report: act => act.includes('laporan') || act.includes('kirim') || act.includes('decision') || act.includes('approved') || act.includes('rejected'),
+};
+
+// "Lainnya" menampung semua log yang tidak masuk kategori mana pun,
+// sehingga setiap log selalu muncul di minimal satu chip.
+const matchesCategory = (activity, category) => {
+  const act = (activity ?? '').toLowerCase();
+  if (category === 'other') {
+    return !Object.values(categoryMatchers).some(match => match(act));
+  }
+  return categoryMatchers[category]?.(act) ?? true;
+};
 
 const loadLogs = async () => {
   if (props.initialLogs !== null) return;
@@ -201,22 +223,7 @@ const filteredLogs = computed(() => {
   // Apply category filter
   if (activeTypeFilter.value !== 'all') {
     const filter = activeTypeFilter.value;
-    list = list.filter(l => {
-      const act = l.activity.toLowerCase();
-      if (filter === 'user') {
-        return act.includes('user') || act.includes('role') || act.includes('pendaftaran') || act.includes('login') || act.includes('logout');
-      }
-      if (filter === 'machine') {
-        return act.includes('mesin') || act.includes('machine');
-      }
-      if (filter === 'component') {
-        return act.includes('komponen') || act.includes('component');
-      }
-      if (filter === 'report') {
-        return act.includes('laporan') || act.includes('kirim') || act.includes('decision') || act.includes('approved') || act.includes('rejected');
-      }
-      return true;
-    });
+    list = list.filter(l => matchesCategory(l.activity, filter));
   }
 
   return list;

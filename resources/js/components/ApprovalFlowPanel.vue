@@ -15,7 +15,7 @@
       </button>
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-4 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-[minmax(240px,260px)_minmax(0,1fr)] gap-6">
       <!-- Sidebar: Reporter Roles -->
       <div class="space-y-2">
         <label class="text-xs font-bold text-slate-500 uppercase tracking-wider block mb-3">Role Pembuat Laporan</label>
@@ -39,20 +39,20 @@
           :class="activeReporterRole === role.name 
             ? 'bg-indigo-50 border-indigo-200 text-indigo-700 font-bold' 
             : 'bg-slate-50 border-slate-100 hover:bg-slate-100 text-slate-600'"
-          class="w-full text-left px-4 py-3 rounded-xl border text-sm font-semibold transition-all cursor-pointer flex items-center justify-between"
+          class="w-full text-left px-4 py-3 rounded-xl border text-sm font-semibold transition-all cursor-pointer flex items-center justify-between gap-2"
         >
-          <span>{{ role.display_name || role.name }}</span>
-          <span v-if="hasCustomFlow" class="text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-extrabold">
+          <span class="min-w-0 break-words">{{ role.display_name || role.name }}</span>
+          <span v-if="hasCustomFlow" class="shrink-0 text-[10px] px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-700 font-extrabold">
             Custom
           </span>
-          <span v-else class="text-[10px] px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-500 font-extrabold">
+          <span v-else class="shrink-0 text-[10px] px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-500 font-extrabold">
             Default
           </span>
         </button>
       </div>
 
       <!-- Content: Flow Steps of the selected reporter role -->
-      <div class="md:col-span-3 space-y-6">
+      <div class="min-w-0 space-y-6">
         <div class="flex items-center justify-between">
           <h4 class="text-sm font-bold text-slate-700">Alur Approval untuk role: <span class="text-indigo-600 capitalize font-extrabold">{{ activeReporterDisplayName }}</span></h4>
           <span v-if="!isDefault && !hasCustomFlow" class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-blue-50 text-blue-600 border border-blue-100">

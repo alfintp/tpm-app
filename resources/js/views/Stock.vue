@@ -512,7 +512,17 @@ const filteredStocks = computed(() => {
   if (filterLowStock.value) {
     list = list.filter(s => s.is_low_stock);
   }
-  return list;
+
+  // Urutkan di sini (data sudah dimuat seluruhnya, jadi tidak perlu request ulang).
+  const text = (a, b) => String(a ?? '').localeCompare(String(b ?? ''), 'id', { numeric: true, sensitivity: 'base' });
+  const sorters = {
+    name: (a, b) => text(a.name, b.name),
+    name_desc: (a, b) => text(b.name, a.name),
+    quantity_asc: (a, b) => (Number(a.quantity) - Number(b.quantity)) || text(a.name, b.name),
+    quantity_desc: (a, b) => (Number(b.quantity) - Number(a.quantity)) || text(a.name, b.name),
+    code: (a, b) => text(a.code, b.code),
+  };
+  return [...list].sort(sorters[sortBy.value] ?? sorters.name);
 });
 
 const paginatedStocks = computed(() => {
@@ -522,11 +532,14 @@ const paginatedStocks = computed(() => {
 
 const filteredUsages = computed(() => {
   let list = usages.value;
+  // used_at datang sebagai ISO ("2026-10-08T00:00:00.000000Z"); bandingkan hanya bagian
+  // tanggalnya (YYYY-MM-DD) supaya rentang inklusif di kedua ujung.
+  const usedDate = u => String(u.used_at ?? '').slice(0, 10);
   if (usageFilter.value.from_date) {
-    list = list.filter(u => u.used_at >= usageFilter.value.from_date);
+    list = list.filter(u => usedDate(u) >= usageFilter.value.from_date);
   }
   if (usageFilter.value.to_date) {
-    list = list.filter(u => u.used_at <= usageFilter.value.to_date);
+    list = list.filter(u => usedDate(u) <= usageFilter.value.to_date);
   }
   if (usageFilter.value.machine_id) {
     list = list.filter(u => u.machine_id === usageFilter.value.machine_id);

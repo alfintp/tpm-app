@@ -671,9 +671,11 @@ const reportScheduleLabel = computed(() => {
 const reportScheduleStatus = computed(() => {
   if (isUnscheduled.value) return 'Di luar jadwal';
   if (!selectedPeriod.value) return '-';
+  // Status (tepat waktu / terlambat) mengikuti batas toleransi, tetapi jumlah hari
+  // dihitung dari tanggal jadwal, sama dengan kartu jadwal dan daftar Machines.
   const daysPastGrace = -selectedPeriod.value.diffDays - maintenanceWindow.value.days_after;
   return daysPastGrace > 0
-    ? `Terlambat ${daysPastGrace} hari`
+    ? `Terlambat ${-selectedPeriod.value.diffDays} hari`
     : 'Tepat waktu';
 });
 const reportScheduleClass = computed(() => {

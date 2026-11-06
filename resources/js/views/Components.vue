@@ -285,7 +285,8 @@ import DataTable from '../components/DataTable.vue';
 import ComponentForm from '../components/ComponentForm.vue';
 import ComponentHistory from '../components/ComponentHistory.vue';
 import { useAuth } from '../composables/useAuth.js';
-import { 
+import { showAlert } from '../composables/useAlert.js';
+import {
   CheckCircle2, 
   AlertTriangle, 
   AlertCircle, 
@@ -589,6 +590,7 @@ const editComponent = (row) => {
 const onComponentSaved = async () => {
   showComponentForm.value = false;
   await loadData();
+  showAlert('success', 'Berhasil!', 'Komponen berhasil disimpan.');
 };
 
 const viewHistory = (row) => {

@@ -7,6 +7,7 @@ use App\Models\ScheduleOccurrence;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 /**
  * Generates canonical maintenance due dates ("occurrences") for each machine's active
@@ -41,11 +42,21 @@ class ScheduleOccurrenceGenerator
      */
     public function generateUpcomingForCity(string $kota): void
     {
+        // Load the city's schedules once and reuse them for every month.
+        $schedules = $this->activeSchedulesForCity($kota);
+        if ($schedules->isEmpty()) {
+            return;
+        }
+
         $now = Carbon::now();
+        $nextDue = [];
         for ($i = 0; $i < 6; $i++) {
             $date = $now->copy()->addMonthsNoOverflow($i);
-            $this->generateForCityMonth($kota, $date->year, $date->month);
+            // Later months override earlier ones (same end result as syncing after every month).
+            $nextDue = $this->generateForCityMonth($kota, $date->year, $date->month, $schedules) + $nextDue;
         }
+
+        $this->syncNextDueDates($schedules, $nextDue);
     }
 
     /**
@@ -90,54 +101,74 @@ class ScheduleOccurrenceGenerator
 
         // Delete all occurrences for this machine's city for the 6-month window
         // so the round-robin can rebalance properly.
+        $machineIds = \App\Models\Machine::where('kota', $machine->kota)->pluck('id');
         $now = Carbon::now();
         for ($i = 0; $i < 6; $i++) {
             $date = $now->copy()->addMonthsNoOverflow($i);
-            $this->deleteCityMonth($machine->kota, $date->year, $date->month);
+            ScheduleOccurrence::whereIn('machine_id', $machineIds)
+                ->where('period_year', $date->year)
+                ->where('period_month', $date->month)
+                ->delete();
         }
 
         $this->generateUpcomingForCity($machine->kota);
     }
 
-    protected function deleteCityMonth(string $kota, int $year, int $month): void
-    {
-        ScheduleOccurrence::whereHas('machine', fn ($q) => $q->where('kota', $kota))
-            ->where('period_year', $year)
-            ->where('period_month', $month)
-            ->delete();
-    }
-
     protected function generateForMonth(int $year, int $month): void
     {
         foreach (['sby', 'pasuruan'] as $kota) {
-            $this->generateForCityMonth($kota, $year, $month);
+            $schedules = $this->activeSchedulesForCity($kota);
+            if ($schedules->isEmpty()) {
+                continue;
+            }
+            $this->syncNextDueDates(
+                $schedules,
+                $this->generateForCityMonth($kota, $year, $month, $schedules)
+            );
         }
     }
 
-    protected function generateForCityMonth(string $kota, int $year, int $month): void
+    /**
+     * Active schedules of a city ordered by import_order, each with its machine loaded.
+     */
+    protected function activeSchedulesForCity(string $kota)
     {
-        $schedules = MaintenanceSchedule::with('machine')
+        return MaintenanceSchedule::with('machine')
             ->where('is_active', true)
             ->whereHas('machine', fn ($q) => $q->where('kota', $kota))
             ->get()
             ->filter(fn ($s) => $s->machine !== null)
             ->sortBy(fn ($s) => $s->machine->import_order ?? PHP_INT_MAX)
             ->values();
+    }
+
+    /**
+     * Generate one city's occurrences for a month with a constant number of queries
+     * (one existence check + chunked bulk inserts).
+     *
+     * @param  \Illuminate\Support\Collection|null $schedules preloaded active schedules of the city
+     * @return array<string, string> schedule_id => earliest due date (Y-m-d) generated in this call
+     */
+    protected function generateForCityMonth(string $kota, int $year, int $month, $schedules = null): array
+    {
+        $schedules ??= $this->activeSchedulesForCity($kota);
 
         if ($schedules->isEmpty()) {
-            return;
+            return [];
         }
 
         // Skip schedules that already have occurrences generated for this month.
-        $pending = $schedules->filter(function ($s) use ($year, $month) {
-            return !ScheduleOccurrence::where('schedule_id', $s->id)
-                ->where('period_year', $year)
-                ->where('period_month', $month)
-                ->exists();
-        })->values();
+        $alreadyGenerated = ScheduleOccurrence::whereIn('schedule_id', $schedules->pluck('id'))
+            ->where('period_year', $year)
+            ->where('period_month', $month)
+            ->distinct()
+            ->pluck('schedule_id')
+            ->flip();
+
+        $pending = $schedules->reject(fn ($s) => $alreadyGenerated->has($s->id))->values();
 
         if ($pending->isEmpty()) {
-            return;
+            return [];
         }
 
         $holidays = $this->getHolidaySet($year);
@@ -154,13 +185,16 @@ class ScheduleOccurrenceGenerator
         }
 
         if (empty($workingDays)) {
-            return;
+            return [];
         }
 
         // Split working days into first half (weeks 1-2) and second half (weeks 3-4+)
         // for 2x/month schedules.  The split point is the middle working day.
         $midPoint = intdiv(count($workingDays), 2);
 
+        $now = now();
+        $rows = [];
+        $earliest = [];
         $fallbackOrder = 0;
         foreach ($pending as $schedule) {
             $order = $schedule->machine->import_order ?? (100000 + ++$fallbackOrder);
@@ -170,30 +204,55 @@ class ScheduleOccurrenceGenerator
             );
 
             foreach ($dueDates as $date) {
-                ScheduleOccurrence::create([
-                    'schedule_id' => $schedule->id,
-                    'machine_id'  => $schedule->machine_id,
-                    'period_year' => $year,
-                    'period_month' => $month,
-                    'due_date'    => $date->toDateString(),
-                    'original_date' => $date->toDateString(),
-                    'is_shifted'  => false,
-                ]);
+                $dateString = $date->toDateString();
+                $rows[] = [
+                    'id'            => (string) Str::uuid(),
+                    'schedule_id'   => $schedule->id,
+                    'machine_id'    => $schedule->machine_id,
+                    'period_year'   => $year,
+                    'period_month'  => $month,
+                    'due_date'      => $dateString,
+                    'original_date' => $dateString,
+                    'is_shifted'    => false,
+                    'created_at'    => $now,
+                    'updated_at'    => $now,
+                ];
+
+                if (!isset($earliest[$schedule->id]) || $dateString < $earliest[$schedule->id]) {
+                    $earliest[$schedule->id] = $dateString;
+                }
             }
         }
 
-        // Keep the schedule's next_due_date in sync with the earliest occurrence.
-        foreach ($pending as $schedule) {
-            $earliest = ScheduleOccurrence::where('schedule_id', $schedule->id)
-                ->where('period_year', $year)
-                ->where('period_month', $month)
-                ->orderBy('due_date')
-                ->first();
+        foreach (array_chunk($rows, 500) as $chunk) {
+            ScheduleOccurrence::insert($chunk);
+        }
 
-            if ($earliest) {
-                MaintenanceSchedule::where('id', $schedule->id)->update([
-                    'next_due_date' => $earliest->due_date,
-                ]);
+        return $earliest;
+    }
+
+    /**
+     * Keep each schedule's next_due_date in sync with its earliest generated occurrence.
+     * Only schedules whose value actually changes are written.
+     *
+     * @param \Illuminate\Support\Collection $schedules
+     * @param array<string, string> $nextDue schedule_id => Y-m-d
+     */
+    protected function syncNextDueDates($schedules, array $nextDue): void
+    {
+        foreach ($schedules as $schedule) {
+            $target = $nextDue[$schedule->id] ?? null;
+            if ($target === null) {
+                continue;
+            }
+
+            $current = $schedule->next_due_date;
+            $current = $current instanceof \DateTimeInterface
+                ? $current->format('Y-m-d')
+                : substr((string) $current, 0, 10);
+
+            if ($current !== $target) {
+                MaintenanceSchedule::where('id', $schedule->id)->update(['next_due_date' => $target]);
             }
         }
     }
