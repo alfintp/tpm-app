@@ -172,8 +172,8 @@ const form = ref({
 });
 
 onMounted(async () => {
-  const res = await axios.get('/api/machines');
-  machines.value = res.data;
+  const res = await axios.get('/api/machines?lite=true');
+  machines.value = res.data.data || res.data; // Handle both paginated and array responses
   if (form.value.machine_id) await fetchMachineData(form.value.machine_id);
 });
 

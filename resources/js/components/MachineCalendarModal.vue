@@ -233,6 +233,7 @@ defineEmits(['close']);
 
 const { hasBothCities } = useAuth();
 const filterKota = ref('');
+const machines = ref([]); // Local machines state that persists across month changes
 
 const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 const months   = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
@@ -260,16 +261,22 @@ const openDayModal = (day) => {
 
 watch(() => props.show, (val) => {
   if (val) {
+    // Initialize local machines from props (only once)
+    if (machines.value.length === 0) {
+      machines.value = JSON.parse(JSON.stringify(props.machines)); // Deep copy to avoid mutating props
+    }
     filterKota.value = '';
     fetchHolidays(currentYear.value);
+    // Load records for current month when modal opens
+    loadRecordsForMonth(currentYear.value, currentMonth.value);
   }
 });
 
 const filteredMachines = computed(() => {
   if (hasBothCities.value && filterKota.value) {
-    return props.machines.filter(m => m.kota === filterKota.value);
+    return machines.value.filter(m => m.kota === filterKota.value);
   }
-  return props.machines;
+  return machines.value;
 });
 
 // ── Holiday data ──────────────────────────────────────────────────────────────
@@ -323,9 +330,50 @@ const advancePastOffDays = (date) => {
 
 const currentMonth = ref(new Date().getMonth());
 const currentYear  = ref(new Date().getFullYear());
+const toMonthKey = (year, month) => {
+  const d = new Date(year, month, 1); // normalizes month overflow (-1 / 12)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+};
+// The machines prop already carries the current month's records.
+const loadedMonths = new Set([toMonthKey(new Date().getFullYear(), new Date().getMonth())]);
+const inflightMonths = new Map();
 
 watch(currentYear, (year) => fetchHolidays(year), { immediate: false });
 onMounted(() => fetchHolidays(currentYear.value));
+
+// Each month is fetched once, then served from memory.
+const loadMonth = (year, month) => {
+  const key = toMonthKey(year, month);
+  if (loadedMonths.has(key)) return Promise.resolve();
+  if (inflightMonths.has(key)) return inflightMonths.get(key);
+
+  const request = axios.get('/api/machines/records', { params: { month: key } })
+    .then(res => {
+      const byMachine = res.data ?? {};
+      machines.value.forEach(m => {
+        const recs = byMachine[m.id];
+        if (recs?.length) m.records = [...(m.records ?? []), ...recs];
+      });
+      loadedMonths.add(key);
+    })
+    .catch(e => console.warn('[MachineCalendar] Gagal load records bulan', key, e.message))
+    .finally(() => inflightMonths.delete(key));
+
+  inflightMonths.set(key, request);
+  return request;
+};
+
+// Viewed month first, then its neighbours (the 42-cell grid spills into them).
+const loadRecordsForMonth = async (year, month) => {
+  await loadMonth(year, month);
+  loadMonth(year, month - 1);
+  loadMonth(year, month + 1);
+};
+
+watch([currentMonth, currentYear], ([month, year]) => {
+  loadRecordsForMonth(year, month);
+});
+
 // ──────────────────────────────────────────────────────────────────────────────
 
 const currentMonthYear = computed(() => `${months[currentMonth.value]} ${currentYear.value}`);

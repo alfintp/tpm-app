@@ -1,12 +1,25 @@
 # ============================================================
-# Docker Compose: Laravel + Inertia.js + Vue (Monolith)
+# Docker Compose (DEV): Laravel + Inertia.js + Vue
 # ============================================================
-# 4 container:
-#   - app:        PHP-FPM (Laravel app)
-#   - nginx:      Web server (serve static + proxy ke PHP-FPM)
+# Production ada di cPanel; compose ini hanya untuk lokal.
+#   - app:        PHP-FPM (source code di-mount dari host)
+#   - nginx:      Web server (static dari ./public + proxy ke PHP-FPM)
 #   - mysql:      Database
-#   - cloudflared: Cloudflare Tunnel (expose ke internet via domain)
+#   - phpmyadmin: UI database
+#
+# Alur kerja:
+#   - Edit PHP / Blade -> langsung berlaku (opcache cek tiap 1 detik)
+#   - Edit Vue/CSS    -> jalankan `npm run dev` di host (HMR)
+#     (tanpa dev server, nginx menyajikan hasil `npm run build` di public/build)
+#   - Ubah composer.json/lock -> `docker compose exec app composer install`
+#   - JANGAN pakai `down -v` / `migrate:fresh` (menghapus data)
 # ============================================================
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
 
 services:
   # --- PHP-FPM (Laravel app) ---
@@ -20,11 +33,16 @@ services:
     env_file:
       - .env.lab
     volumes:
+      - .:/var/www/html
+      # Volume terpisah: vendor cepat di Windows & tidak mengotori folder host.
+      - vendor-data:/var/www/html/vendor
       - storage-data:/var/www/html/storage
+      # bootstrap/cache sengaja TIDAK di-mount dari host: isinya (packages.php)
+      # memuat provider dev yang bisa merusak cPanel kalau ikut terupload.
       - bootstrap-cache:/var/www/html/bootstrap/cache
-      - app-public:/shared-public
     networks:
       - tpm-net
+    logging: *default-logging
     depends_on:
       mysql:
         condition: service_healthy
@@ -38,9 +56,10 @@ services:
       - "8080:80"
     volumes:
       - ./docker/nginx.conf:/etc/nginx/conf.d/default.conf:ro
-      - app-public:/var/www/html/public:ro
+      - ./public:/var/www/html/public:ro
     networks:
       - tpm-net
+    logging: *default-logging
     depends_on:
       - app
 
@@ -58,6 +77,7 @@ services:
       - mysql-data:/var/lib/mysql
     networks:
       - tpm-net
+    logging: *default-logging
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost"]
       interval: 10s
@@ -66,7 +86,7 @@ services:
 
   # --- phpMyAdmin ---
   phpmyadmin:
-    image: phpmyadmin/phpmyadmin:latest
+    image: phpmyadmin/phpmyadmin:5.2.3
     container_name: tpm-phpmyadmin
     restart: unless-stopped
     ports:
@@ -79,19 +99,9 @@ services:
       UPLOAD_LIMIT: 256M
     networks:
       - tpm-net
+    logging: *default-logging
     depends_on:
       - mysql
-
-  # --- Cloudflare Tunnel (expose app ke internet via domain) ---
-  # cloudflared:
-  #   image: cloudflare/cloudflared:latest
-  #   container_name: tpm-cloudflared
-  #   restart: unless-stopped
-  #   command: tunnel --no-autoupdate run --token ${TUNNEL_TOKEN}
-  #   networks:
-  #     - tpm-net
-  #   depends_on:
-  #     - nginx
 
 # --- Networks ---
 networks:
@@ -103,4 +113,4 @@ volumes:
   mysql-data:
   storage-data:
   bootstrap-cache:
-  app-public:
+  vendor-data:

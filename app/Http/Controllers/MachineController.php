@@ -61,27 +61,67 @@ class MachineController extends Controller
         }
 
         $machines = $query->get();
-
         $machineIds = $machines->pluck('id');
-        $records = \App\Models\MaintenanceRecord::whereIn('machine_id', $machineIds)
-            ->where('status', 'completed')
-            ->select(['id', 'machine_id', 'schedule_id', 'technician_id', 'maintenance_date', 'scheduled_period_date', 'is_unscheduled', 'is_late', 'notes', 'status'])
-            ->with([
-                'actions:id,record_id,machine_component_id,action_type,condition_before_pct,condition_after_pct,description',
-                'actions.component:id,name,specification,difficulty,last_condition_pct',
-                'actions.indicatorValues:id,maintenance_action_id,component_indicator_id,value',
-                'actions.indicatorValues.indicator:id,name,description',
-                'latestApproval:id,record_id,decision',
-                'technician:id,full_name',
-            ])
-            ->get()
-            ->groupBy('machine_id');
+
+        [$monthStart, $monthEnd] = $this->resolveMonthRange($request->query('month'));
+        $records = $this->monthRecords($machineIds, $monthStart, $monthEnd);
 
         $machines->each(function ($machine) use ($records) {
             $machine->setRelation('records', $records->get($machine->id, collect()));
         });
 
         return response()->json($machines);
+    }
+
+    /**
+     * Lightweight endpoint: completed records of one month, keyed by machine id.
+     * Lets the frontend switch months without reloading machines/schedules.
+     */
+    public function recordsByMonth(Request $request)
+    {
+        $request->validate(['month' => ['required', 'date_format:Y-m']]);
+
+        $authUser = auth('sanctum')->user();
+        $machineIds = Machine::query()
+            ->when($authUser && isset($authUser->city) && $authUser->city !== 'both', fn ($q) => $q->where('kota', $authUser->city))
+            ->pluck('id');
+
+        [$monthStart, $monthEnd] = $this->resolveMonthRange($request->query('month'));
+
+        return response()->json((object) $this->monthRecords($machineIds, $monthStart, $monthEnd)->all());
+    }
+
+    private function resolveMonthRange(?string $month): array
+    {
+        $today = \Carbon\Carbon::today();
+
+        if ($month) {
+            try {
+                $start = \Carbon\Carbon::createFromFormat('!Y-m', $month)->startOfMonth();
+                return [$start, $start->copy()->endOfMonth()];
+            } catch (\Exception $e) {
+                // invalid format: fall through to current month
+            }
+        }
+
+        return [$today->copy()->startOfMonth(), $today];
+    }
+
+    private function monthRecords($machineIds, $monthStart, $monthEnd)
+    {
+        return \App\Models\MaintenanceRecord::whereIn('machine_id', $machineIds)
+            ->where('status', 'completed')
+            ->where('maintenance_date', '>=', $monthStart->copy()->startOfDay())
+            ->where('maintenance_date', '<=', $monthEnd->copy()->endOfDay())
+            ->select(['id', 'machine_id', 'schedule_id', 'technician_id', 'maintenance_date', 'scheduled_period_date', 'is_unscheduled', 'is_late', 'notes', 'status'])
+            ->with([
+                'actions:id,record_id,machine_component_id,action_type,condition_before_pct,condition_after_pct',
+                'actions.component:id,name',
+                'latestApproval:id,record_id,decision',
+                'technician:id,full_name',
+            ])
+            ->get()
+            ->groupBy('machine_id');
     }
 
     /**

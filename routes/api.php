@@ -48,6 +48,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/machines', [MachineController::class, 'store']);
     Route::post('/machines/import', [MachineController::class, 'bulkStore']);
     Route::get('/machines/check-kode', [MachineController::class, 'checkKode']);
+    Route::get('/machines/records', [MachineController::class, 'recordsByMonth']);
     Route::get('/machines/unlock-history', [MachineController::class, 'unlockHistory']);
     Route::get('/machines/my-unlock-requests', [MachineController::class, 'myUnlockRequests']);
     Route::post('/machines/{id}/request-unlock', [MachineController::class, 'requestUnlock']);

@@ -1,18 +1,6 @@
-node_modules
-vendor
-.git
-.gitignore
-.env.lab
-.env.prod
-!.env.example
-playwright-report
-test-results
-e2e
-.cursor
-docs
-*.md
-npm-debug.log
-yarn-error.log
-.DS_Store
-Thumbs.db
-vite.config.js.timestamp-*
+# Image dev hanya butuh composer files dan folder docker/.
+# Source code di-mount dari host, bukan di-copy ke image.
+*
+!composer.json
+!composer.lock
+!docker/

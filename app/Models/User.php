@@ -78,21 +78,21 @@ class User extends Authenticatable
 
     public function getIsManagerAttribute(): bool
     {
-        return $this->roleRelation?->is_manager ?? Role::where('name', $this->role)->value('is_manager') ?? false;
+        return (bool) ($this->roleRelation?->is_manager ?? false);
     }
 
     public function getCanApproveAttribute(): bool
     {
-        return $this->roleRelation?->can_approve ?? Role::where('name', $this->role)->value('can_approve') ?? false;
+        return (bool) ($this->roleRelation?->can_approve ?? false);
     }
 
     public function getCanAddDataAttribute(): bool
     {
-        return $this->roleRelation?->can_add_data ?? Role::where('name', $this->role)->value('can_add_data') ?? false;
+        return (bool) ($this->roleRelation?->can_add_data ?? false);
     }
 
     public function getCanDeleteDataAttribute(): bool
     {
-        return $this->roleRelation?->can_delete_data ?? Role::where('name', $this->role)->value('can_delete_data') ?? false;
+        return (bool) ($this->roleRelation?->can_delete_data ?? false);
     }
 }

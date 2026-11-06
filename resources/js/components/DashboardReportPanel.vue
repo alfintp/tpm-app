@@ -30,7 +30,8 @@
         :class="[activeStatFilter === box.key ? 'ring-2 ring-offset-2 ' + box.ringColor : 'hover:border-slate-200']"
       >
         <p class="text-[10px] font-bold uppercase tracking-wider mb-1 truncate" :class="box.labelClass">{{ box.label }}</p>
-        <p class="text-xl font-bold" :class="box.valueClass">{{ box.value }}</p>
+        <div v-if="refreshing" class="h-6 w-12 rounded-md bg-slate-200/80 animate-pulse"></div>
+        <p v-else class="text-xl font-bold" :class="box.valueClass">{{ box.value }}</p>
         <div
           class="absolute bottom-0 left-0 h-1 transition-all duration-300"
           :class="[box.barBg, activeStatFilter === box.key ? 'w-full' : 'w-0 group-hover:w-full']"
@@ -89,7 +90,7 @@
         </div>
       </div>
 
-      <div v-if="machineRows.length === 0" class="text-center py-10 text-slate-400 text-sm">
+      <div v-if="!refreshing && machineRows.length === 0" class="text-center py-10 text-slate-400 text-sm">
         Tidak ada laporan untuk bulan ini.
       </div>
       <div v-else class="overflow-x-auto">
@@ -105,7 +106,14 @@
               <th class="px-5 py-3 text-right"></th>
             </tr>
           </thead>
-          <tbody class="divide-y divide-slate-100 text-xs">
+          <tbody v-if="refreshing" class="divide-y divide-slate-100">
+            <tr v-for="i in 5" :key="i">
+              <td v-for="col in 7" :key="col" class="px-5 py-3">
+                <div class="h-3 rounded bg-slate-200/80 animate-pulse" :class="col === 1 ? 'w-32' : 'w-12 mx-auto'"></div>
+              </td>
+            </tr>
+          </tbody>
+          <tbody v-else class="divide-y divide-slate-100 text-xs">
             <tr v-for="row in paginatedMachineRows" :key="row.machine.id" class="hover:bg-slate-50/60 transition-colors">
               <td class="px-5 py-3">
                 <button
@@ -177,19 +185,25 @@ import MachineSummaryModal from './MachineSummaryModal.vue';
 
 const props = defineProps({
   machines: { type: Array, default: () => [] },
+  refreshing: { type: Boolean, default: false },
   search: { type: String, default: '' },
   city: { type: String, default: '' },
   location: { type: String, default: '' },
   selectedLocation: { type: String, default: '' },
   locations: { type: Array, default: () => [] },
   hasBothCities: { type: Boolean, default: false },
+  selectedMonth: { type: String, default: '' },
 });
 
-const emit = defineEmits(['update:search', 'update:city', 'update:location', 'select-location', 'clear-location']);
+const emit = defineEmits(['update:search', 'update:city', 'update:location', 'update:selectedMonth', 'select-location', 'clear-location']);
 
 const today = new Date();
 const currentMonth = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}`;
-const selectedMonth = ref(currentMonth);
+
+const selectedMonth = computed({
+  get: () => props.selectedMonth || currentMonth,
+  set: (v) => emit('update:selectedMonth', v),
+});
 
 const search = computed({
   get: () => props.search,

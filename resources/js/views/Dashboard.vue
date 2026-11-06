@@ -58,10 +58,12 @@
         </div>
         <DashboardReportPanel
           v-else-if="dashboardTab === 'reports'"
-          :machines="filteredMachines"
+          :machines="reportMachines"
           v-model:search="machineSearch"
           v-model:city="machineKota"
           v-model:location="locationSearch"
+          v-model:selectedMonth="selectedMonth"
+          :refreshing="refreshing"
           :selected-location="selectedLocation"
           :locations="uniqueLocations"
           :has-both-cities="hasBothCities"
@@ -108,6 +110,11 @@ const currentPage   = ref(1);
 const perPage       = ref(12);
 const alertDaysBefore = ref(7);
 const daysBeforeSetting = ref(2);
+const selectedMonth  = ref(''); // YYYY-MM, empty = current month
+
+const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+const nowDate = new Date();
+const currentMonthKey = monthKey(nowDate);
 
 const loadData = async () => {
   try {
@@ -116,7 +123,7 @@ const loadData = async () => {
       axios.get('/api/schedules/notifications'),
       axios.get('/api/settings/maintenance-window')
     ]);
-    machines.value = machinesRes.data;
+    machines.value = Array.isArray(machinesRes.data) ? machinesRes.data : (machinesRes.data.data || []);
     notifications.value = notifRes.data;
     alertDaysBefore.value = settingsRes.data.alert_days_before ?? 7;
     daysBeforeSetting.value = settingsRes.data.days_before ?? 2;
@@ -126,6 +133,30 @@ const loadData = async () => {
     loading.value = false;
   }
 };
+
+const monthRecords = ref({}); // { [machineId]: records[] } of the selected month
+const refreshing = ref(false);
+let monthRequestId = 0;
+
+const loadMonthRecords = async (key) => {
+  const requestId = ++monthRequestId;
+  monthRecords.value = {};
+  if (!key || key === currentMonthKey) {
+    refreshing.value = false;
+    return;
+  }
+  refreshing.value = true;
+  try {
+    const res = await axios.get('/api/machines/records', { params: { month: key } });
+    if (requestId === monthRequestId) monthRecords.value = res.data ?? {};
+  } catch (e) {
+    console.error('Failed to load month records:', key, e);
+  } finally {
+    if (requestId === monthRequestId) refreshing.value = false;
+  }
+};
+
+watch(selectedMonth, loadMonthRecords);
 
 onMounted(() => {
   if (!props.machines && !props.initialMachines) {
@@ -190,6 +221,12 @@ const filteredMachines = computed(() => {
   if (machineSort.value === 'condition_asc')  list = [...list].sort((a, b) => a.condition_pct - b.condition_pct);
   if (machineSort.value === 'condition_desc') list = [...list].sort((a, b) => b.condition_pct - a.condition_pct);
   return list;
+});
+
+const reportMachines = computed(() => {
+  const key = selectedMonth.value;
+  if (!key || key === currentMonthKey) return filteredMachines.value;
+  return filteredMachines.value.map(m => ({ ...m, records: monthRecords.value[m.id] ?? [] }));
 });
 
 watch([machineSearch, machineSort, machineKota, selectedLocation, perPage], () => { currentPage.value = 1; });

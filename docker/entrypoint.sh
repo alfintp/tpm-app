@@ -1,19 +1,28 @@
 #!/bin/sh
 # ============================================================
-# Entry point: jalankan migration & cache sebelum start PHP-FPM
+# Entry point DEV: migration + bersihkan cache, lalu start PHP-FPM.
+# Config/route/view TIDAK di-cache agar perubahan langsung terbaca.
 # ============================================================
 
-echo "=== Laravel Startup ==="
+cd /var/www/html || exit 1
 
-# Copy public files (including build/) to shared volume for nginx
-echo "Syncing public files to shared volume..."
-cp -r /var/www/html/public/. /shared-public/
+echo "=== Laravel Startup (dev) ==="
 
-# Generate APP_KEY kalau belum ada
-if [ -z "$APP_KEY" ]; then
-    echo "Generating APP_KEY..."
-    php artisan key:generate --force
+# Volume vendor biasanya sudah terisi dari image; jaga-jaga kalau kosong
+if [ ! -f vendor/autoload.php ]; then
+    echo "vendor kosong, menjalankan composer install..."
+    composer install --no-interaction --no-scripts --prefer-dist
 fi
+
+mkdir -p storage/framework/cache/data storage/framework/sessions storage/framework/views storage/logs
+chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true
+
+# Daftar package ikut vendor saat ini (hasilnya hanya di volume bootstrap-cache)
+php artisan package:discover --ansi
+
+php artisan config:clear
+php artisan route:clear
+php artisan view:clear
 
 # Jalankan migration (kalau DB belum ready, retry 3x)
 echo "Running migrations..."
@@ -22,12 +31,6 @@ for i in 1 2 3; do
     echo "DB not ready, retrying in 3s... (attempt $i/3)"
     sleep 3
 done
-
-# Cache config & routes (optimasi production)
-echo "Caching config & routes..."
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
 
 echo "=== Starting PHP-FPM ==="
 exec php-fpm

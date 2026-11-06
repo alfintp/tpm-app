@@ -1,36 +1,18 @@
 # ============================================================
-# Dockerfile untuk Laravel + Inertia.js + Vue (Monolith)
+# Dockerfile (DEV) untuk Laravel + Inertia.js + Vue
 # ============================================================
-# Multi-stage build:
-#   Stage 1 (frontend): Node → build Vue assets (vite build)
-#   Stage 2 (backend):  PHP-FPM → composer install + copy assets
+# - Source code TIDAK dimasukkan ke image: di-mount dari host
+#   (lihat docker-compose.yml), jadi edit PHP/Blade langsung berlaku.
+# - Frontend dikerjakan di host: `npm run dev` (HMR) atau `npm run build`.
+# - Production ada di cPanel, bukan dari image ini.
 # ============================================================
 
-# --- Stage 1: Build Vue assets ---
-FROM node:20-alpine AS frontend
+FROM php:8.2-fpm-alpine
 
 WORKDIR /var/www/html
 
-# Copy lock files dulu (untuk caching layer)
-COPY package.json package-lock.json ./
-
-# Install dependencies (ci = clean install dari lock file)
-RUN npm ci
-
-# Copy source code
-COPY . .
-
-# Build Vue → output ke public/build/
-RUN npm run build
-
-# --- Stage 2: PHP-FPM (final image) ---
-FROM php:8.2-fpm-alpine AS backend
-
-WORKDIR /var/www/html
-
-# Install system dependencies + PHP extensions
 # - libpng-dev, libzip-dev: untuk extension gd & zip
-# - mysql-client: untuk artisan migrate dll
+# - mysql-client: untuk artisan dll
 RUN apk add --no-cache \
     libpng-dev \
     libzip-dev \
@@ -44,39 +26,20 @@ RUN apk add --no-cache \
     bcmath \
     opcache
 
-# Install Composer (copy binary dari image composer official)
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
-# Copy composer files dulu (untuk caching layer)
+# Dependency PHP (termasuk dev: tinker, phpunit, mockery).
+# Hasilnya dipakai sebagai isi awal volume `vendor-data`.
+ENV COMPOSER_HOME=/tmp/composer
 COPY composer.json composer.lock ./
+RUN --mount=type=cache,target=/tmp/composer/cache \
+    composer install --no-interaction --no-scripts --prefer-dist
 
-# Install PHP dependencies (no-dev = tanpa package testing)
-RUN composer install \
-    --no-dev \
-    --optimize-autoloader \
-    --no-interaction \
-    --no-scripts
-
-# Copy application code
-COPY . .
-
-# Copy built Vue assets dari stage 1
-COPY --from=frontend /var/www/html/public/build /var/www/html/public/build
-
-# Set permissions untuk storage & bootstrap/cache
-# (Laravel butuh write access ke folder ini)
-RUN chown -R www-data:www-data \
-    /var/www/html/storage \
-    /var/www/html/bootstrap/cache \
-    && chmod -R 775 \
-    /var/www/html/storage \
-    /var/www/html/bootstrap/cache
-
-# Expose port PHP-FPM
-EXPOSE 9000
-
-# Startup script: jalankan migration lalu start PHP-FPM
+COPY docker/php/dev.ini /usr/local/etc/php/conf.d/zz-dev.ini
+COPY docker/php/fpm.conf /usr/local/etc/php-fpm.d/zz-dev.conf
 COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/entrypoint.sh
+
+EXPOSE 9000
 
 CMD ["/usr/local/bin/entrypoint.sh"]

@@ -622,8 +622,8 @@ const loadStocks = async () => {
 
 const loadMachines = async () => {
   try {
-    const res = await axios.get('/api/machines');
-    machines.value = res.data;
+    const res = await axios.get('/api/machines?lite=true');
+    machines.value = res.data.data || res.data;
   } catch (e) {
     console.error('Failed to load machines:', e);
   }
