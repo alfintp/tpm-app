@@ -115,6 +115,26 @@
             <span class="font-semibold text-slate-700">Libur / Minggu</span>
           </div>
           <span v-if="holidayLoading" class="text-[10px] text-slate-400 italic ml-1">Memuat hari libur...</span>
+
+          <!-- Toggle: default 3 mesin per tanggal, aktifkan untuk menampilkan semuanya (desktop) -->
+          <button
+            type="button"
+            role="switch"
+            :aria-checked="showAll"
+            @click="showAll = !showAll"
+            class="hidden lg:flex ml-auto items-center gap-2 cursor-pointer select-none"
+          >
+            <span class="font-semibold text-slate-700">Tampilkan semua</span>
+            <span
+              class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
+              :class="showAll ? 'bg-brand-brown' : 'bg-slate-300'"
+            >
+              <span
+                class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform"
+                :class="showAll ? 'translate-x-4.5' : 'translate-x-0.5'"
+              ></span>
+            </span>
+          </button>
         </div>
 
         <!-- Mobile View -->
@@ -185,7 +205,7 @@
               <!-- Machine badges -->
               <div v-if="day.machines.length > 0" class="space-y-0.5">
                 <div
-                  v-for="(machine, index) in day.machines.slice(0, 3)" :key="index"
+                  v-for="(machine, index) in visibleMachines(day)" :key="machine.id + machine.status"
                   :class="getMachineBadgeClass(machine.status)"
                   class="text-[10px] xl:text-xs p-1 xl:p-1.5 rounded-lg cursor-pointer transition-all flex items-center gap-1 shadow-sm font-semibold hover:scale-[1.02] hover:shadow"
                   @click.stop="navigateToMachine(machine.id)"
@@ -193,8 +213,9 @@
                 >
                   <div class="truncate flex-1">{{ machine.name }}</div>
                 </div>
-                <!-- Always-visible trigger -->
+                <!-- Trigger ke detail hari (disembunyikan saat semua mesin sudah ditampilkan) -->
                 <button
+                  v-if="!showAll"
                   @click.stop="openDayModal(day)"
                   class="w-full text-[10px] xl:text-xs font-semibold text-center py-0.5 rounded cursor-pointer transition-colors"
                   :class="day.machines.length > 3 ? 'text-slate-500 hover:text-brand-brown hover:bg-slate-100' : 'text-slate-400 hover:text-brand-brown hover:bg-slate-100'"
@@ -235,6 +256,11 @@ const { hasBothCities } = useAuth();
 const filterKota = ref('');
 const machines = ref([]); // Local machines state that persists across month changes
 
+// Tampilan desktop: 3 mesin pertama per tanggal (rapi), atau semuanya saat toggle aktif.
+const COLLAPSED_LIMIT = 3;
+const showAll = ref(false);
+const visibleMachines = (day) => (showAll.value ? day.machines : day.machines.slice(0, COLLAPSED_LIMIT));
+
 const dayNames = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
 const months   = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
@@ -266,6 +292,7 @@ watch(() => props.show, (val) => {
       machines.value = JSON.parse(JSON.stringify(props.machines)); // Deep copy to avoid mutating props
     }
     filterKota.value = '';
+    showAll.value = false; // selalu mulai dari tampilan ringkas (3 per tanggal)
     fetchHolidays(currentYear.value);
     // Load records for current month when modal opens
     loadRecordsForMonth(currentYear.value, currentMonth.value);

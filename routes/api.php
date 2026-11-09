@@ -13,6 +13,7 @@ use App\Http\Controllers\RoleController;
 use App\Http\Controllers\SettingsController;
 use App\Http\Controllers\StockController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\DashboardInsightsController;
 
 /*
 |--------------------------------------------------------------------------
@@ -125,6 +126,14 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::post('/notifications/admin', [NotificationController::class, 'store']);
     Route::put('/notifications/admin/{id}', [NotificationController::class, 'update']);
     Route::delete('/notifications/admin/{id}', [NotificationController::class, 'destroy']);
+
+    // Dashboard insights (ringkasan, aktivitas user, rekap) — read-only
+    Route::prefix('dashboard')->group(function () {
+        Route::get('/compliance', [DashboardInsightsController::class, 'compliance']);
+        Route::get('/stock', [DashboardInsightsController::class, 'stock']);
+        Route::get('/activity', [DashboardInsightsController::class, 'activity']);
+        Route::get('/recap', [DashboardInsightsController::class, 'recap']);
+    });
 
     // Holiday proxy — fetches Indonesian national holidays server-side (avoids browser CORS)
     Route::get('/holidays', function (Request $request) {

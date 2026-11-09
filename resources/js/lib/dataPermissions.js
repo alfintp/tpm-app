@@ -38,9 +38,19 @@ export const DATA_PERMISSION_GROUPS = [
       { key: 'stock.delete', label: 'Hapus stok' },
     ],
   },
+  {
+    key: 'dashboard',
+    label: 'Dashboard',
+    add: [],
+    delete: [],
+    view: [
+      { key: 'dashboard.summary', label: 'Lihat rangkuman (kepatuhan, stok, aktivitas, rekap)' },
+    ],
+  },
 ];
 
 export const ALL_DATA_PERMISSION_KEYS = DATA_PERMISSION_GROUPS.flatMap(group => [
   ...group.add.map(item => item.key),
   ...group.delete.map(item => item.key),
+  ...(group.view ?? []).map(item => item.key),
 ]);

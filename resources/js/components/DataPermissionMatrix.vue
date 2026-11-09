@@ -3,7 +3,7 @@
     <div v-for="bab in DATA_PERMISSION_GROUPS" :key="bab.key" class="rounded-2xl border border-slate-200 bg-white p-3 space-y-3">
       <h5 class="text-xs font-bold text-slate-700">{{ bab.label }}</h5>
 
-      <div v-for="section in [{ title: 'Tambah Data', items: bab.add }, { title: 'Hapus Data', items: bab.delete }]" :key="section.title" class="space-y-1.5">
+      <div v-for="section in sectionsOf(bab)" :key="section.title" class="space-y-1.5">
         <div class="flex items-center justify-between">
           <span class="text-[10px] font-semibold uppercase tracking-wider text-slate-500">{{ section.title }}</span>
           <label class="flex items-center gap-1 text-[10px] text-indigo-600" :class="disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'">
@@ -47,6 +47,13 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['update']);
+
+// Bagian yang kosong tidak ditampilkan (mis. grup Dashboard hanya punya "Lihat")
+const sectionsOf = bab => [
+  { title: 'Tambah Data', items: bab.add ?? [] },
+  { title: 'Hapus Data', items: bab.delete ?? [] },
+  { title: 'Lihat', items: bab.view ?? [] },
+].filter(section => section.items.length > 0);
 
 const isAllChecked = items => items.every(item => props.permissions.includes(item.key));
 

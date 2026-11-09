@@ -17,6 +17,7 @@ class Role extends Model
         'machine.create', 'machine.import', 'machine.edit', 'machine.delete',
         'component.create', 'component.import', 'component.edit', 'component.delete',
         'stock.create', 'stock.import', 'stock.edit', 'stock.restock', 'stock.bulk_limit', 'stock.delete',
+        'dashboard.summary', // lihat rangkuman dashboard: kepatuhan, stok, aktivitas user, rekap
     ];
 
     protected $fillable = [

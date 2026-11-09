@@ -16,7 +16,6 @@
       <div class="p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div class="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
           <button
-            v-if="isApprover"
             @click="dashboardTab = 'reports'"
             :class="dashboardTab === 'reports' ? 'bg-white text-brand-gradation shadow-sm' : 'text-slate-500 hover:text-slate-700'"
             class="px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
@@ -64,6 +63,7 @@
           v-model:location="locationSearch"
           v-model:selectedMonth="selectedMonth"
           :refreshing="refreshing"
+          :can-see-summary="can('dashboard.summary')"
           :selected-location="selectedLocation"
           :locations="uniqueLocations"
           :has-both-cities="hasBothCities"
@@ -87,6 +87,7 @@ import DashboardStats from '../components/DashboardStats.vue';
 import DashboardFilters from '../components/DashboardFilters.vue';
 import DashboardMachineSection from '../components/DashboardMachineSection.vue';
 import { getCurrentPeriod } from '../composables/useSchedulePeriods.js';
+import { filters, dateRange, inWeek } from '../lib/insightFilters.js';
 
 const props = defineProps({
   machines:      { type: Array, default: null },
@@ -95,22 +96,31 @@ const props = defineProps({
   initialNotifications: { type: Array, default: null },
 });
 
-const { user, isApprover, hasBothCities } = useAuth();
+const { user, hasBothCities, can } = useAuth();
 
 const machines      = ref(props.machines || props.initialMachines || []);
 const notifications = ref(props.notifications || props.initialNotifications || []);
 const loading       = ref(!props.machines && !props.initialMachines);
-const dashboardTab  = ref(isApprover.value ? 'reports' : 'machines');
+// Tab Laporan (kotak angka & detail mesin) umum untuk semua role.
+const dashboardTab  = ref('reports');
 const machineSearch = ref('');
 const machineSort   = ref('name');
-const machineKota   = ref('');
+// Kota & bulan memakai filter bersama (sama dengan seksi di bawahnya). 'both' = semua kota.
+const machineKota = computed({
+  get: () => (filters.kota === 'both' ? '' : filters.kota),
+  set: (v) => { filters.kota = v || 'both'; },
+});
 const locationSearch = ref('');
 const selectedLocation = ref('');
 const currentPage   = ref(1);
 const perPage       = ref(12);
 const alertDaysBefore = ref(7);
 const daysBeforeSetting = ref(2);
-const selectedMonth  = ref(''); // YYYY-MM, empty = current month
+// YYYY-MM dari filter bersama; bulan ini = data sudah dimuat bersama halaman
+const selectedMonth = computed({
+  get: () => filters.month,
+  set: (v) => setMonth(v),
+});
 
 const monthKey = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
 const nowDate = new Date();
@@ -223,10 +233,19 @@ const filteredMachines = computed(() => {
   return list;
 });
 
+// Data per mesin untuk tab Laporan: bulan terpilih, lalu dipersempit ke minggu bila dipilih.
 const reportMachines = computed(() => {
   const key = selectedMonth.value;
-  if (!key || key === currentMonthKey) return filteredMachines.value;
-  return filteredMachines.value.map(m => ({ ...m, records: monthRecords.value[m.id] ?? [] }));
+  const base = (!key || key === currentMonthKey)
+    ? filteredMachines.value
+    : filteredMachines.value.map(m => ({ ...m, records: monthRecords.value[m.id] ?? [] }));
+
+  const range = dateRange();
+  if (!range) return base;
+  return base.map(m => ({
+    ...m,
+    records: (m.records ?? []).filter(r => inWeek(r.maintenance_date, range)),
+  }));
 });
 
 watch([machineSearch, machineSort, machineKota, selectedLocation, perPage], () => { currentPage.value = 1; });
