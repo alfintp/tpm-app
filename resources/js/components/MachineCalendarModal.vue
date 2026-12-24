@@ -1,242 +1,148 @@
 <template>
-  <!-- Day Detail Modal -->
+  <!-- Detail satu hari -->
   <Teleport to="body">
-    <div v-if="dayModal.show" class="fixed inset-0 z-60 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" @click.self="dayModal.show = false">
-      <div class="bg-white rounded-2xl shadow-2xl w-full max-w-md max-h-[80vh] flex flex-col">
-        <!-- Header -->
-        <div class="flex items-center justify-between p-4 border-b border-slate-100">
-          <div>
-            <div class="text-base font-bold text-slate-800">{{ dayModal.label }}</div>
-            <div v-if="dayModal.holidayName" class="text-xs text-rose-500 font-semibold mt-0.5">{{ dayModal.holidayName }}</div>
-            <div v-else-if="dayModal.isSunday" class="text-xs text-rose-400 font-semibold mt-0.5">Hari Minggu</div>
-          </div>
-          <button @click="dayModal.show = false" class="p-1.5 hover:bg-slate-100 rounded-lg transition-colors">
-            <svg class="w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-            </svg>
-          </button>
-        </div>
-        <!-- Machine list -->
-        <div class="overflow-y-auto flex-1 p-4 space-y-2">
-          <div
-            v-for="machine in dayModal.machines" :key="machine.id + machine.status"
-            :class="getMachineBadgeClass(machine.status)"
-            class="flex items-start justify-between gap-3 p-3 rounded-xl cursor-pointer transition-all hover:scale-[1.01] shadow-sm"
-            @click="navigateToMachine(machine.id)"
-          >
-            <div class="flex-1 min-w-0">
-              <div class="font-semibold text-sm truncate">{{ machine.name }}</div>
-              <div class="text-[11px] opacity-70 mt-0.5">{{ machine.kota === 'sby' ? 'Surabaya' : machine.kota === 'pasuruan' ? 'Pasuruan' : machine.kota }}</div>
-              </div>
-            <div class="shrink-0 pt-0.5">
-              <span class="text-[10px] font-bold px-2 py-0.5 rounded-full"
-                :class="{
-                  'bg-green-100 text-green-700':  machine.status === 'completed',
-                  'bg-orange-100 text-orange-700': machine.status === 'partial',
-                  'bg-rose-100 text-rose-700':    machine.status === 'overdue',
-                  'bg-indigo-100 text-indigo-700': machine.status === 'pending',
-                }">
-                {{ machine.status === 'completed' ? 'Selesai' : machine.status === 'partial' ? 'Sebagian' : machine.status === 'overdue' ? 'Terlambat' : 'Belum Dicek' }}
-              </span>
-            </div>
-          </div>
-          <p v-if="dayModal.machines.length === 0" class="text-center text-sm text-slate-400 py-6">Tidak ada jadwal pada hari ini</p>
-        </div>
-      </div>
-    </div>
-  </Teleport>
-
-  <div v-if="show" class="fixed inset-0 z-50 flex items-start justify-center pt-6 sm:pt-8 p-2 sm:p-4 bg-black/50 backdrop-blur-sm">
-    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-3xl lg:max-w-5xl xl:max-w-6xl max-h-[92vh] overflow-hidden flex flex-col">
-
-      <!-- Calendar Header -->
-      <div class="bg-linear-to-tr from-brand-brown to-brand-gradation text-white px-4 py-3 sm:px-5 sm:py-4 shrink-0">
-        <div class="flex items-center justify-between gap-4">
-          <div>
-            <h3 class="text-base sm:text-xl font-bold">Kalender Maintenance</h3>
-            
-          </div>
-          <div class="flex items-center gap-2 sm:gap-3">
-            <select
-              v-if="hasBothCities"
-              v-model="filterKota"
-              class="rounded-xl border border-white/20 bg-white/10 px-3 py-1.5 text-xs sm:text-sm text-white focus:outline-none focus:ring-2 focus:ring-white/40 cursor-pointer hover:bg-white/20 transition-all font-semibold"
-            >
-              <option class="text-slate-800 font-semibold" value="">Semua Kota</option>
-              <option class="text-slate-800 font-semibold" value="pasuruan">Pasuruan</option>
-              <option class="text-slate-800 font-semibold" value="sby">Surabaya</option>
-            </select>
-            <button @click="$emit('close')" class="hover:cursor-pointer p-2 hover:bg-white/20 rounded-xl transition-colors">
-              <svg class="w-5 h-5 sm:w-6 sm:h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
-              </svg>
-            </button>
-          </div>
-        </div>
-        <!-- Month Navigation -->
-        <div class="flex items-center justify-between mt-2 sm:mt-3">
-          <button @click="previousMonth" class="hover:cursor-pointer p-2 hover:bg-white/20 rounded-xl transition-colors">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/>
-            </svg>
-          </button>
-          <h4 class="text-base sm:text-lg font-semibold">{{ currentMonthYear }}</h4>
-          <button @click="nextMonth" class="hover:cursor-pointer p-2 hover:bg-white/20 rounded-xl transition-colors">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/>
-            </svg>
-          </button>
-        </div>
-      </div>
-
-      <!-- Calendar Content -->
-      <div class="flex-1 overflow-y-auto p-4 sm:p-5 lg:p-6">
-        <!-- Legend -->
-        <div class="flex flex-wrap items-center gap-2 sm:gap-4 mb-4 sm:mb-6 p-3 sm:p-4 bg-slate-50 rounded-xl sm:rounded-2xl border border-slate-100 text-xs">
-          <span class="font-bold text-slate-400 uppercase tracking-wider mr-1 sm:mr-2">Keterangan:</span>
-          <div class="flex items-center gap-1.5 sm:gap-2">
-            <span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-green-500"></span>
-            <span class="font-semibold text-slate-700">Selesai</span>
-          </div>
-          <div class="flex items-center gap-1.5 sm:gap-2">
-            <span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-orange-500"></span>
-            <span class="font-semibold text-slate-700">Sebagian</span>
-          </div>
-          <div class="flex items-center gap-1.5 sm:gap-2">
-            <span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-indigo-500"></span>
-            <span class="font-semibold text-slate-700">Belum Dicek</span>
-          </div>
-          <div class="flex items-center gap-1.5 sm:gap-2">
-            <span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded-full bg-rose-500"></span>
-            <span class="font-semibold text-slate-700">Terlambat</span>
-          </div>
-          <div class="flex items-center gap-1.5 sm:gap-2">
-            <span class="w-2.5 h-2.5 sm:w-3 sm:h-3 rounded bg-pink-100 border border-pink-200"></span>
-            <span class="font-semibold text-slate-700">Libur / Minggu</span>
-          </div>
-          <span v-if="holidayLoading" class="text-[10px] text-slate-400 italic ml-1">Memuat hari libur...</span>
-
-          <!-- Toggle: default 3 mesin per tanggal, aktifkan untuk menampilkan semuanya (desktop) -->
+    <ModalShell
+      v-if="dayModal.show"
+      :title="dayModal.label"
+      :subtitle="dayModal.holidayName || (dayModal.isSunday ? 'Hari Minggu' : '')"
+      size="sm"
+      @close="dayModal.show = false"
+    >
+      <ul v-if="dayModal.machines.length > 0" class="space-y-1.5">
+        <li v-for="machine in dayModal.machines" :key="machine.id + machine.status">
           <button
             type="button"
-            role="switch"
-            :aria-checked="showAll"
-            @click="showAll = !showAll"
-            class="hidden lg:flex ml-auto items-center gap-2 cursor-pointer select-none"
+            class="flex min-h-12 w-full items-center justify-between gap-3 rounded-md border px-3 py-2 text-left"
+            :class="getMachineBadgeClass(machine.status)"
+            @click="navigateToMachine(machine.id)"
           >
-            <span class="font-semibold text-slate-700">Tampilkan semua</span>
-            <span
-              class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors"
-              :class="showAll ? 'bg-brand-brown' : 'bg-slate-300'"
-            >
-              <span
-                class="inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform"
-                :class="showAll ? 'translate-x-4.5' : 'translate-x-0.5'"
-              ></span>
+            <span class="min-w-0">
+              <span class="block truncate text-sm font-semibold">{{ machine.name }}</span>
+              <span class="block text-xs">{{ machine.kota === 'sby' ? 'Surabaya' : machine.kota === 'pasuruan' ? 'Pasuruan' : machine.kota }}</span>
+            </span>
+            <span class="flex shrink-0 items-center gap-1 text-xs font-semibold">
+              <component :is="statusIcon(machine.status)" class="size-4" aria-hidden="true" />
+              {{ statusLabel(machine.status) }}
             </span>
           </button>
-        </div>
+        </li>
+      </ul>
+      <p v-else class="py-6 text-center text-sm text-slate-700">Tidak ada jadwal pada hari ini.</p>
+    </ModalShell>
+  </Teleport>
 
-        <!-- Mobile View -->
-        <div class="block lg:hidden">
-          <div class="grid grid-cols-7 gap-0.5 sm:gap-1 mb-2">
-            <div v-for="(day, idx) in dayNames" :key="day" :class="idx === 0 ? 'text-rose-500' : 'text-slate-600'" class="text-center text-xs font-semibold py-2">{{ day }}</div>
-          </div>
-          <div class="grid grid-cols-7 gap-0.5 sm:gap-1">
-            <div
-              v-for="day in calendarDays" :key="day.date"
-              :class="getCalendarDayClass(day)"
-              class="min-h-[60px] sm:min-h-[80px] p-1 sm:p-2 border border-slate-200 rounded cursor-pointer"
-              :title="day.holidayName ?? (day.isSunday ? 'Hari Minggu' : undefined)"
-              @click="openDayModal(day)"
-            >
-              <div class="text-xs sm:text-sm font-medium mb-0.5" :class="(day.isSunday || day.isHolidayDay) && day.isCurrentMonth ? 'text-rose-500 font-bold' : ''">{{ day.dayNumber }}</div>
-              <div v-if="day.machines.length > 0" class="space-y-0.5">
-                <div class="flex flex-wrap gap-0.5">
-                  <div
-                    v-for="(machine, index) in day.machines.slice(0, 5)" :key="index"
-                    :class="getMachineDotClass(machine.status)"
-                    class="w-2 h-2 rounded-full"
-                    :title="machine.name"
-                  ></div>
-                </div>
-                <div v-if="day.machines.length > 5" class="text-[9px] text-slate-500 font-bold leading-tight">
-                  +{{ day.machines.length - 5 }}
-                </div>
-              </div>
-            </div>
-          </div>
-          <!-- Mobile detail list -->
-          <div class="mt-4 pt-4 border-t border-slate-200">
-            <p class="text-sm font-semibold text-slate-600 mb-3">Detail Jadwal Bulan Ini:</p>
-            <div class="space-y-2">
-              <div v-for="day in calendarDaysWithMachines" :key="day.date" class="bg-slate-50 rounded-lg p-3 border border-slate-200">
-                <div class="flex items-center justify-between mb-2">
-                  <span class="font-bold text-sm text-brand-brown">{{ day.dayNumber }} {{ currentMonthName }}</span>
-                  <span v-if="day.isToday" class="text-xs bg-brand-brown text-white px-2 py-0.5 rounded-full">Hari Ini</span>
-                </div>
-                <div class="space-y-1.5">
-                  <div
-                    v-for="(machine, index) in day.machines" :key="index"
-                    :class="getMachineBadgeClass(machine.status)"
-                    class="text-xs sm:text-sm p-2 rounded-lg cursor-pointer transition-all flex items-center gap-2 shadow-sm"
-                    @click="navigateToMachine(machine.id)"
-                  >
-                    <div class="font-semibold truncate flex-1">{{ machine.name }}</div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+  <ModalShell v-if="show" title="Kalender Maintenance" size="full" @close="$emit('close')">
+    <!-- Navigasi bulan + filter -->
+    <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
+      <div class="flex items-center gap-1" role="group" aria-label="Pilih bulan">
+        <button type="button" class="btn btn-secondary btn-icon" aria-label="Bulan sebelumnya" @click="previousMonth"><ChevronLeft aria-hidden="true" /></button>
+        <h3 class="min-w-40 text-center text-base font-bold text-slate-900" aria-live="polite">{{ currentMonthYear }}</h3>
+        <button type="button" class="btn btn-secondary btn-icon" aria-label="Bulan berikutnya" @click="nextMonth"><ChevronRight aria-hidden="true" /></button>
+      </div>
+      <div v-if="hasBothCities" class="w-44">
+        <label for="cal-kota" class="field-label">Kota</label>
+        <select id="cal-kota" v-model="filterKota" class="field">
+          <option value="">Semua kota</option>
+          <option value="pasuruan">Pasuruan</option>
+          <option value="sby">Surabaya</option>
+        </select>
+      </div>
+    </div>
 
-        <!-- Desktop View -->
-        <div class="hidden lg:block">
-          <div class="grid grid-cols-7 gap-1 mb-4">
-            <div v-for="(day, idx) in dayNames" :key="day" :class="idx === 0 ? 'text-rose-500' : 'text-slate-600'" class="text-center text-sm font-semibold p-2 sm:p-3">{{ day }}</div>
-            <div
-              v-for="day in calendarDays" :key="day.date"
-              :class="getCalendarDayClass(day)"
-              class="min-h-27.5 xl:min-h-32.5 p-1.5 sm:p-2 border border-slate-200 rounded-lg"
+    <!-- Keterangan -->
+    <ul class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800" aria-label="Keterangan status">
+      <li v-for="s in legend" :key="s.key" class="flex items-center gap-1.5">
+        <component :is="s.icon" class="size-4" :class="s.iconClass" aria-hidden="true" />{{ s.label }}
+      </li>
+      <li class="flex items-center gap-1.5"><span class="size-3 rounded-sm border border-rose-300 bg-rose-100" aria-hidden="true"></span>Libur / Minggu</li>
+      <li v-if="holidayLoading" class="text-slate-700" role="status">Memuat hari libur...</li>
+      <li class="ml-auto hidden lg:block">
+        <button type="button" role="switch" :aria-checked="showAll" class="flex min-h-10 items-center gap-2 select-none" @click="showAll = !showAll">
+          <span class="font-medium">Tampilkan semua mesin</span>
+          <span class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors" :class="showAll ? 'bg-brand-brown' : 'bg-slate-500'" aria-hidden="true">
+            <span class="inline-block size-4 rounded-full bg-white transition-transform" :class="showAll ? 'translate-x-[18px]' : 'translate-x-0.5'"></span>
+          </span>
+        </button>
+      </li>
+    </ul>
+
+    <!-- HP dan tablet: kisi titik + daftar -->
+    <div class="lg:hidden">
+      <div class="mb-1 grid grid-cols-7 gap-1" aria-hidden="true">
+        <div v-for="(day, idx) in dayNames" :key="day" :class="idx === 0 ? 'text-rose-800' : 'text-slate-700'" class="py-1 text-center text-xs font-semibold">{{ day }}</div>
+      </div>
+      <div class="grid grid-cols-7 gap-1">
+        <button
+          v-for="day in calendarDays" :key="day.date"
+          type="button"
+          :class="getCalendarDayClass(day)"
+          class="min-h-14 rounded-md border p-1 text-left sm:min-h-20 sm:p-1.5"
+          :aria-label="dayAriaLabel(day)"
+          @click="openDayModal(day)"
+        >
+          <span class="block text-sm font-medium" :class="(day.isSunday || day.isHolidayDay) && day.isCurrentMonth ? 'font-bold text-rose-800' : ''">{{ day.dayNumber }}</span>
+          <span v-if="day.machines.length > 0" class="mt-0.5 flex flex-wrap items-center gap-0.5">
+            <span v-for="(machine, index) in day.machines.slice(0, 5)" :key="index" class="size-2.5 rounded-full" :class="getMachineDotClass(machine.status)"></span>
+            <span v-if="day.machines.length > 5" class="text-xs font-bold leading-none text-slate-700">+{{ day.machines.length - 5 }}</span>
+          </span>
+        </button>
+      </div>
+
+      <h3 class="mb-2 mt-4 border-t border-slate-200 pt-3 text-sm font-semibold text-slate-900">Detail jadwal bulan ini</h3>
+      <p v-if="calendarDaysWithMachines.length === 0" class="py-4 text-center text-sm text-slate-700">Tidak ada jadwal.</p>
+      <ul class="space-y-2">
+        <li v-for="day in calendarDaysWithMachines" :key="day.date" class="rounded-md border border-slate-200 bg-slate-50 p-2.5">
+          <div class="mb-1.5 flex items-center justify-between">
+            <span class="text-sm font-bold text-brand-brown">{{ day.dayNumber }} {{ currentMonthName }}</span>
+            <span v-if="day.isToday" class="badge badge-slate">Hari ini</span>
+          </div>
+          <ul class="space-y-1">
+            <li v-for="(machine, index) in day.machines" :key="index">
+              <button type="button" class="flex min-h-10 w-full items-center gap-2 rounded-md border px-2.5 text-left text-sm font-semibold pointer-coarse:min-h-11" :class="getMachineBadgeClass(machine.status)" @click="navigateToMachine(machine.id)">
+                <component :is="statusIcon(machine.status)" class="size-4 shrink-0" aria-hidden="true" />
+                <span class="min-w-0 flex-1 truncate">{{ machine.name }}</span>
+                <span class="shrink-0 text-xs font-medium">{{ statusLabel(machine.status) }}</span>
+              </button>
+            </li>
+          </ul>
+        </li>
+      </ul>
+    </div>
+
+    <!-- Laptop: kisi bulan penuh -->
+    <div class="hidden lg:block">
+      <div class="grid grid-cols-7 gap-1">
+        <div v-for="(day, idx) in dayNames" :key="day" :class="idx === 0 ? 'text-rose-800' : 'text-slate-700'" class="py-1.5 text-center text-sm font-semibold">{{ day }}</div>
+        <div
+          v-for="day in calendarDays" :key="day.date"
+          :class="getCalendarDayClass(day)"
+          class="min-h-28 rounded-md border p-1.5 xl:min-h-32"
+        >
+          <div class="mb-0.5 text-sm font-medium" :class="(day.isSunday || day.isHolidayDay) && day.isCurrentMonth ? 'font-bold text-rose-800' : ''">{{ day.dayNumber }}</div>
+          <div v-if="day.holidayName && day.isCurrentMonth" class="mb-1 line-clamp-1 text-xs font-medium text-rose-800">{{ day.holidayName }}</div>
+          <div v-if="day.machines.length > 0" class="space-y-0.5">
+            <button
+              v-for="machine in visibleMachines(day)" :key="machine.id + machine.status"
+              type="button"
+              class="flex min-h-6 w-full items-center gap-1 rounded-sm border px-1.5 text-left text-xs font-semibold"
+              :class="getMachineBadgeClass(machine.status)"
+              :title="machine.name + ', ' + statusLabel(machine.status)"
+              @click.stop="navigateToMachine(machine.id)"
             >
-              <!-- Day number -->
-              <div class="text-sm font-medium mb-0.5" :class="(day.isSunday || day.isHolidayDay) && day.isCurrentMonth ? 'text-rose-500 font-bold' : ''">{{ day.dayNumber }}</div>
-              <div v-if="day.holidayName && day.isCurrentMonth" class="text-[9px] text-rose-400 font-semibold leading-tight mb-1 line-clamp-1">{{ day.holidayName }}</div>
-              <!-- Machine badges -->
-              <div v-if="day.machines.length > 0" class="space-y-0.5">
-                <div
-                  v-for="(machine, index) in visibleMachines(day)" :key="machine.id + machine.status"
-                  :class="getMachineBadgeClass(machine.status)"
-                  class="text-[10px] xl:text-xs p-1 xl:p-1.5 rounded-lg cursor-pointer transition-all flex items-center gap-1 shadow-sm font-semibold hover:scale-[1.02] hover:shadow"
-                  @click.stop="navigateToMachine(machine.id)"
-                  :title="machine.name"
-                >
-                  <div class="truncate flex-1">{{ machine.name }}</div>
-                </div>
-                <!-- Trigger ke detail hari (disembunyikan saat semua mesin sudah ditampilkan) -->
-                <button
-                  v-if="!showAll"
-                  @click.stop="openDayModal(day)"
-                  class="w-full text-[10px] xl:text-xs font-semibold text-center py-0.5 rounded cursor-pointer transition-colors"
-                  :class="day.machines.length > 3 ? 'text-slate-500 hover:text-brand-brown hover:bg-slate-100' : 'text-slate-400 hover:text-brand-brown hover:bg-slate-100'"
-                >
-                  <span v-if="day.machines.length > 3">+{{ day.machines.length - 3 }} lagi &rarr;</span>
-                  <span v-else>Lihat semua &rarr;</span>
-                </button>
-              </div>
-              <!-- No machines: always-visible subtle link (current month only) -->
-              <button
-                v-else-if="day.isCurrentMonth"
-                @click.stop="openDayModal(day)"
-                class="w-full text-[10px] text-slate-300 hover:text-slate-500 text-center pt-1 cursor-pointer transition-colors"
-              >Lihat</button>
-            </div>
+              <component :is="statusIcon(machine.status)" class="size-3.5 shrink-0" aria-hidden="true" />
+              <span class="truncate">{{ machine.name }}</span>
+            </button>
+            <button
+              v-if="!showAll"
+              type="button"
+              class="w-full rounded-sm py-0.5 text-center text-xs font-semibold text-slate-700 hover:bg-slate-100 hover:text-brand-brown"
+              @click.stop="openDayModal(day)"
+            >{{ day.machines.length > 3 ? `+${day.machines.length - 3} lagi` : 'Lihat semua' }}</button>
           </div>
         </div>
       </div>
-
     </div>
-  </div>
+  </ModalShell>
 </template>
 
 <script setup>
@@ -244,6 +150,8 @@ import { ref, computed, watch, onMounted } from 'vue';
 import axios from 'axios';
 import { useAuth } from '../composables/useAuth.js';
 import { getMonthlyPeriods } from '../composables/useSchedulePeriods.js';
+import ModalShell from './ModalShell.vue';
+import { ChevronLeft, ChevronRight, CircleCheck, CircleDot, TriangleAlert, Clock } from 'lucide-vue-next';
 
 const props = defineProps({
   show:     { type: Boolean, required: true },
@@ -522,26 +430,39 @@ const calendarDaysWithMachines = computed(() =>
 );
 
 const getCalendarDayClass = (day) => {
-  if (!day.isCurrentMonth) {
-    if (day.isSunday || day.isHolidayDay) return 'bg-pink-50/40 text-slate-400';
-    return 'bg-slate-50 text-slate-400';
-  }
-  if (day.isToday) return 'bg-indigo-50/50 border-indigo-300 ring-2 ring-indigo-100';
-  if (day.isSunday || day.isHolidayDay) return 'bg-pink-50 border-pink-100';
-  return 'bg-white hover:bg-slate-50';
+  if (!day.isCurrentMonth) return 'border-slate-200 bg-slate-100 text-slate-600';
+  if (day.isToday) return 'border-brand-gradation bg-brand-cream ring-2 ring-brand-gradation';
+  if (day.isSunday || day.isHolidayDay) return 'border-rose-200 bg-rose-50';
+  return 'border-slate-200 bg-white';
+};
+
+// Status ditandai teks dan ikon, bukan hanya warna.
+const statusLabel = (status) => ({ completed: 'Selesai', partial: 'Sebagian', overdue: 'Terlambat', pending: 'Belum dicek' }[status] ?? '');
+const statusIcon = (status) => ({ completed: CircleCheck, partial: CircleDot, overdue: TriangleAlert, pending: Clock }[status] ?? Clock);
+
+const legend = [
+  { key: 'completed', label: 'Selesai', icon: CircleCheck, iconClass: 'text-emerald-700' },
+  { key: 'partial', label: 'Sebagian', icon: CircleDot, iconClass: 'text-amber-700' },
+  { key: 'pending', label: 'Belum dicek', icon: Clock, iconClass: 'text-blue-700' },
+  { key: 'overdue', label: 'Terlambat', icon: TriangleAlert, iconClass: 'text-red-700' },
+];
+
+const dayAriaLabel = (day) => {
+  const base = day.dayNumber + ' ' + (day.isCurrentMonth ? currentMonthName.value : '');
+  return day.machines.length ? base + ', ' + day.machines.length + ' mesin terjadwal' : base + ', tidak ada jadwal';
 };
 
 const getMachineBadgeClass = (status) => ({
-  completed:   'bg-green-50 text-green-700 border border-green-200 hover:bg-green-100',
-  partial:     'bg-orange-50 text-orange-700 border border-orange-200 hover:bg-orange-100',
-  overdue:     'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100',
-  pending:     'bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100',
-}[status] ?? 'bg-slate-50 text-slate-700 border border-slate-200');
+  completed: 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100',
+  partial:   'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100',
+  overdue:   'border-red-200 bg-red-50 text-red-800 hover:bg-red-100',
+  pending:   'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100',
+}[status] ?? 'border-slate-200 bg-slate-50 text-slate-800');
 
 const getMachineDotClass = (status) => ({
-  completed:   'bg-green-500',
-  partial:     'bg-orange-500',
-  overdue:     'bg-rose-500',
-  pending:     'bg-indigo-500',
-}[status] ?? 'bg-slate-400');
+  completed: 'bg-emerald-700',
+  partial:   'bg-amber-700',
+  overdue:   'bg-red-700',
+  pending:   'bg-blue-700',
+}[status] ?? 'bg-slate-600');
 </script>

@@ -1,21 +1,21 @@
 <template>
   <Teleport to="body">
     <div v-if="show" class="recap-overlay fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-2 backdrop-blur-sm sm:p-6" @click.self="close">
-      <div class="recap-sheet flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl" role="dialog" aria-modal="true" aria-labelledby="recap-title">
+      <div class="recap-sheet flex max-h-full w-full max-w-5xl flex-col overflow-hidden rounded-md bg-white shadow-lg" role="dialog" aria-modal="true" aria-labelledby="recap-title">
 
         <!-- Header: tidak ikut scroll, latar pekat -->
-        <div class="no-print relative z-10 shrink-0 rounded-t-2xl bg-brand-brown px-4 py-3 text-white sm:px-6 sm:py-4">
+        <div class="no-print relative z-10 shrink-0 rounded-t-md bg-brand-brown px-4 py-3 text-white sm:px-6 sm:py-4">
           <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 id="recap-title" class="text-base font-bold sm:text-lg">Rekap Maintenance</h2>
-              <p class="text-[11px] text-white/70">Pratinjau sebelum diunduh atau dicetak</p>
+              <p class="text-xs text-white/90">Pratinjau sebelum diunduh atau dicetak</p>
             </div>
             <div class="flex items-center gap-2">
               <button type="button" @click="doPrint" :disabled="!data"
-                class="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-white px-3 py-2 text-xs font-bold text-brand-brown transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
+                class="inline-flex min-h-10 cursor-pointer items-center gap-1.5 rounded-md bg-white px-3 text-sm font-bold pointer-coarse:min-h-11 text-brand-brown transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50">
                 <Printer class="h-4 w-4" /> Cetak / PDF
               </button>
-              <button type="button" @click="close" aria-label="Tutup" class="relative z-10 cursor-pointer rounded-xl p-2 transition-colors hover:bg-white/20">
+              <button type="button" @click="close" aria-label="Tutup" class="relative z-10 flex size-10 cursor-pointer items-center justify-center rounded-md transition-colors hover:bg-white/20 pointer-coarse:size-11">
                 <X class="h-5 w-5" />
               </button>
             </div>
@@ -23,25 +23,25 @@
 
           <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-3">
             <!-- Jenis periode -->
-            <div class="flex items-center gap-1 rounded-xl bg-black/20 p-1" role="group" aria-label="Jenis rekap">
+            <div class="flex items-center gap-1 rounded-md bg-black/20 p-1" role="group" aria-label="Jenis rekap">
               <button v-for="t in types" :key="t.key" type="button" @click="setType(t.key)"
                 :class="type === t.key ? 'bg-white text-brand-brown shadow-sm' : 'text-white/80 hover:text-white'"
-                class="cursor-pointer rounded-lg px-4 py-1.5 text-xs font-bold transition-all">{{ t.label }}</button>
+                class="inline-flex min-h-9 cursor-pointer items-center rounded-md px-4 text-sm font-bold transition-all pointer-coarse:min-h-11">{{ t.label }}</button>
             </div>
 
             <!-- Kota -->
-            <div v-if="!data?.scope_locked" class="flex items-center gap-1 rounded-xl bg-black/20 p-1" role="group" aria-label="Kota">
+            <div v-if="!data?.scope_locked" class="flex items-center gap-1 rounded-md bg-black/20 p-1" role="group" aria-label="Kota">
               <button v-for="c in cities" :key="c.key" type="button" @click="setKota(c.key)"
                 :class="kota === c.key ? 'bg-white text-brand-brown shadow-sm' : 'text-white/80 hover:text-white'"
-                class="cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-all">{{ c.label }}</button>
+                class="inline-flex min-h-9 cursor-pointer items-center rounded-md px-3 text-sm font-bold transition-all pointer-coarse:min-h-11">{{ c.label }}</button>
             </div>
 
             <!-- Navigasi periode -->
             <div class="flex items-center gap-1 text-xs">
-              <button type="button" @click="go('prev')" :disabled="!data" class="cursor-pointer rounded-lg p-1.5 hover:bg-white/20 disabled:opacity-40" aria-label="Periode sebelumnya"><ChevronLeft class="h-4 w-4" /></button>
+              <button type="button" @click="go('prev')" :disabled="!data" class="flex size-9 cursor-pointer items-center justify-center rounded-md hover:bg-white/20 disabled:opacity-40 pointer-coarse:size-11" aria-label="Periode sebelumnya"><ChevronLeft class="h-4 w-4" /></button>
               <span class="min-w-44 text-center text-sm font-bold">{{ data?.period.label ?? 'Memuat...' }}</span>
-              <button type="button" @click="go('next')" :disabled="!data || !data.period.has_next" class="cursor-pointer rounded-lg p-1.5 hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-30" aria-label="Periode berikutnya"><ChevronRight class="h-4 w-4" /></button>
-              <button v-if="date" type="button" @click="resetPeriod" class="ml-1 cursor-pointer rounded-lg px-2 py-1 text-[11px] font-semibold text-white/80 hover:text-white hover:underline">
+              <button type="button" @click="go('next')" :disabled="!data || !data.period.has_next" class="flex size-9 cursor-pointer items-center justify-center rounded-md hover:bg-white/20 disabled:cursor-not-allowed disabled:opacity-30 pointer-coarse:size-11" aria-label="Periode berikutnya"><ChevronRight class="h-4 w-4" /></button>
+              <button v-if="date" type="button" @click="resetPeriod" class="ml-1 inline-flex min-h-9 cursor-pointer items-center rounded-md px-2 text-sm font-semibold text-white/90 pointer-coarse:min-h-11 hover:text-white hover:underline">
                 {{ type === 'week' ? 'Minggu ini' : 'Bulan ini' }}
               </button>
             </div>
@@ -51,41 +51,41 @@
         <!-- Isi: satu-satunya bagian yang di-scroll -->
         <div class="recap-scroll min-h-0 flex-1 overflow-y-auto">
           <div v-if="!data && loading" class="animate-pulse space-y-4 p-6 sm:p-8">
-            <div class="h-8 w-2/3 rounded-xl bg-slate-100"></div>
-            <div class="grid grid-cols-2 gap-3 md:grid-cols-5"><div v-for="i in 5" :key="i" class="h-20 rounded-xl bg-slate-100"></div></div>
-            <div class="h-40 rounded-xl bg-slate-50"></div>
+            <div class="h-8 w-2/3 rounded-md bg-slate-100"></div>
+            <div class="grid grid-cols-2 gap-3 md:grid-cols-5"><div v-for="i in 5" :key="i" class="h-20 rounded-md bg-slate-100"></div></div>
+            <div class="h-40 rounded-md bg-slate-50"></div>
           </div>
 
           <div v-else-if="error" class="p-12 text-center">
             <p class="text-sm font-semibold text-slate-700">{{ error }}</p>
-            <button type="button" @click="load(true)" class="mt-3 cursor-pointer rounded-xl bg-brand-brown px-4 py-2 text-xs font-bold text-white hover:opacity-90">Coba lagi</button>
+            <button type="button" @click="load(true)" class="mt-3 inline-flex min-h-10 cursor-pointer items-center rounded-md bg-brand-brown px-4 text-sm font-bold text-white hover:opacity-90 pointer-coarse:min-h-11">Coba lagi</button>
           </div>
 
           <article v-else-if="data" class="recap-paper space-y-7 p-6 transition-opacity sm:p-8" :class="{ 'opacity-60': loading }">
             <header class="flex flex-wrap items-start justify-between gap-4 border-b-2 border-brand-brown pb-4">
               <div>
-                <p class="text-[11px] font-bold uppercase tracking-[0.2em] text-brand-gradation">Rekap Maintenance {{ type === 'week' ? 'Mingguan' : 'Bulanan' }} · {{ kotaLabel(data.scope) }}</p>
+                <p class="text-sm font-semibold text-brand-gradation">Rekap Maintenance {{ type === 'week' ? 'Mingguan' : 'Bulanan' }} · {{ kotaLabel(data.scope) }}</p>
                 <h3 class="mt-1 text-2xl font-bold text-slate-800 sm:text-3xl">{{ data.period.label }}</h3>
                 <p class="mt-1 text-xs text-slate-500">{{ data.period.sublabel }}</p>
-                <p v-if="data.period.is_current" class="mt-2 inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-1 text-[11px] font-semibold text-amber-700">
+                <p v-if="data.period.is_current" class="mt-2 inline-flex items-center gap-1.5 rounded-md bg-amber-50 px-2.5 py-1 text-xs font-semibold text-amber-800">
                   <Clock class="h-3.5 w-3.5" /> Periode berjalan, angka dapat bertambah
                 </p>
               </div>
-              <p class="text-right text-[11px] text-slate-500">Dibuat oleh {{ data.generated_by }}<br />{{ fmtDateTime(data.generated_at) }}</p>
+              <p class="text-right text-xs text-slate-500">Dibuat oleh {{ data.generated_by }}<br />{{ fmtDateTime(data.generated_at) }}</p>
             </header>
 
             <!-- 1. Pengecekan mesin -->
             <section aria-label="Pengecekan mesin">
               <ul class="grid grid-cols-2 gap-3 md:grid-cols-4">
-                <li class="recap-avoid-break rounded-2xl border border-brand-brown/20 bg-brand-cream p-4">
-                  <p class="text-[11px] font-semibold text-slate-500">Mesin dipantau</p>
+                <li class="recap-avoid-break rounded-md border border-brand-brown/20 bg-brand-cream p-4">
+                  <p class="text-xs font-semibold text-slate-500">Mesin dipantau</p>
                   <p class="mt-1.5 text-3xl font-bold leading-none text-slate-800">{{ fmtInt(s.machines_total) }}</p>
-                  <p class="mt-1.5 text-[11px] text-slate-500">dijadwalkan atau dicek periode ini</p>
+                  <p class="mt-1.5 text-xs text-slate-500">dijadwalkan atau dicek periode ini</p>
                 </li>
-                <li v-for="k in machineKpis" :key="k.label" class="recap-avoid-break rounded-2xl border border-slate-100 bg-slate-50/60 p-4">
-                  <p class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><span class="h-2.5 w-2.5 rounded-[3px]" :style="{ backgroundColor: k.color }"></span>{{ k.label }}</p>
+                <li v-for="k in machineKpis" :key="k.label" class="recap-avoid-break rounded-md border border-slate-100 bg-slate-50/60 p-4">
+                  <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500"><span class="h-2.5 w-2.5 rounded-[3px]" :style="{ backgroundColor: k.color }"></span>{{ k.label }}</p>
                   <p class="mt-1.5 text-3xl font-bold leading-none text-slate-800">{{ fmtInt(k.value) }}</p>
-                  <p class="mt-1.5 text-[11px] text-slate-500">{{ fmtPct(k.pct) }} dari mesin</p>
+                  <p class="mt-1.5 text-xs text-slate-500">{{ fmtPct(k.pct) }} dari mesin</p>
                 </li>
               </ul>
             </section>
@@ -142,9 +142,9 @@
               <div>
                 <h4 class="text-sm font-bold text-slate-800">Keputusan approver</h4>
                 <p class="mb-3 text-xs text-slate-500">Setuju dan tolak yang dibuat dalam periode ini.</p>
-                <div v-if="data.approvers.length" class="overflow-x-auto rounded-xl border border-slate-100">
+                <div v-if="data.approvers.length" class="overflow-x-auto rounded-md border border-slate-100">
                   <table class="w-full border-collapse text-left text-xs">
-                    <thead class="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <thead class="bg-slate-50 text-xs font-semibold text-slate-700">
                       <tr><th class="px-3 py-2">Approver</th><th class="px-3 py-2 text-right">Setuju</th><th class="px-3 py-2 text-right">Tolak</th></tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 tabular-nums">
@@ -156,7 +156,7 @@
                     </tbody>
                   </table>
                 </div>
-                <p v-else class="rounded-xl bg-slate-50 px-3 py-4 text-center text-xs text-slate-400">Belum ada keputusan approval pada periode ini.</p>
+                <p v-else class="rounded-md bg-slate-50 px-3 py-4 text-center text-xs text-slate-600">Belum ada keputusan approval pada periode ini.</p>
               </div>
             </section>
 
@@ -165,15 +165,15 @@
               <div class="recap-avoid-break">
                 <h4 class="flex items-center gap-2 text-sm font-bold text-slate-800">
                   <span class="h-2.5 w-2.5 rounded-[3px]" :style="{ backgroundColor: COLORS.late }"></span>
-                  Sebagian dicek <span class="font-normal text-slate-400">({{ fmtInt(data.machines_partial.length) }})</span>
+                  Sebagian dicek <span class="font-normal text-slate-600">({{ fmtInt(data.machines_partial.length) }})</span>
                 </h4>
-                <ul v-if="data.machines_partial.length" class="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-100">
+                <ul v-if="data.machines_partial.length" class="mt-2 divide-y divide-slate-100 rounded-md border border-slate-100">
                   <li v-for="m in shownPartial" :key="m.name" class="flex items-center gap-3 px-3 py-2 text-xs">
-                    <span class="min-w-0 flex-1 truncate font-semibold text-slate-700">{{ m.name }} <span class="font-normal text-slate-400">· {{ kotaLabel(m.kota) }}</span></span>
-                    <span class="shrink-0 font-bold text-slate-800">{{ m.checked }}<span class="font-normal text-slate-400"> / {{ m.total }} komp.</span></span>
+                    <span class="min-w-0 flex-1 truncate font-semibold text-slate-700">{{ m.name }} <span class="font-normal text-slate-600">· {{ kotaLabel(m.kota) }}</span></span>
+                    <span class="shrink-0 font-bold text-slate-800">{{ m.checked }}<span class="font-normal text-slate-600"> / {{ m.total }} komp.</span></span>
                   </li>
                 </ul>
-                <p v-else class="mt-2 rounded-xl bg-green-50 px-3 py-3 text-xs font-semibold text-[#006300]">Tidak ada mesin yang dicek sebagian.</p>
+                <p v-else class="mt-2 rounded-md bg-green-50 px-3 py-3 text-xs font-semibold text-[#006300]">Tidak ada mesin yang dicek sebagian.</p>
                 <button v-if="data.machines_partial.length > LIST_LIMIT" type="button" @click="expandPartial = !expandPartial" class="mt-2 cursor-pointer text-xs font-bold text-brand-gradation hover:underline">
                   {{ expandPartial ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${data.machines_partial.length})` }}
                 </button>
@@ -182,15 +182,15 @@
               <div class="recap-avoid-break">
                 <h4 class="flex items-center gap-2 text-sm font-bold text-slate-800">
                   <span class="h-2.5 w-2.5 rounded-[3px]" :style="{ backgroundColor: COLORS.missed }"></span>
-                  Belum dicek sama sekali <span class="font-normal text-slate-400">({{ fmtInt(data.machines_none.length) }})</span>
+                  Belum dicek sama sekali <span class="font-normal text-slate-600">({{ fmtInt(data.machines_none.length) }})</span>
                 </h4>
-                <ul v-if="data.machines_none.length" class="mt-2 divide-y divide-slate-100 rounded-xl border border-slate-100">
+                <ul v-if="data.machines_none.length" class="mt-2 divide-y divide-slate-100 rounded-md border border-slate-100">
                   <li v-for="m in shownNone" :key="m.name" class="flex items-center gap-3 px-3 py-2 text-xs">
-                    <span class="min-w-0 flex-1 truncate font-semibold text-slate-700">{{ m.name }} <span class="font-normal text-slate-400">· {{ kotaLabel(m.kota) }}</span></span>
-                    <span class="shrink-0 text-slate-400">0 / {{ m.total }} komp.</span>
+                    <span class="min-w-0 flex-1 truncate font-semibold text-slate-700">{{ m.name }} <span class="font-normal text-slate-600">· {{ kotaLabel(m.kota) }}</span></span>
+                    <span class="shrink-0 text-slate-600">0 / {{ m.total }} komp.</span>
                   </li>
                 </ul>
-                <p v-else class="mt-2 rounded-xl bg-green-50 px-3 py-3 text-xs font-semibold text-[#006300]">Semua mesin sudah dicek.</p>
+                <p v-else class="mt-2 rounded-md bg-green-50 px-3 py-3 text-xs font-semibold text-[#006300]">Semua mesin sudah dicek.</p>
                 <button v-if="data.machines_none.length > LIST_LIMIT" type="button" @click="expandNone = !expandNone" class="mt-2 cursor-pointer text-xs font-bold text-brand-gradation hover:underline">
                   {{ expandNone ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${data.machines_none.length})` }}
                 </button>
@@ -202,9 +202,9 @@
               <div class="recap-avoid-break">
                 <h4 class="text-sm font-bold text-slate-800">Kinerja teknisi</h4>
                 <p class="mb-2 text-xs text-slate-500">Mesin dan komponen yang diperiksa tiap teknisi.</p>
-                <div v-if="data.technicians.length" class="overflow-x-auto rounded-xl border border-slate-100">
+                <div v-if="data.technicians.length" class="overflow-x-auto rounded-md border border-slate-100">
                   <table class="w-full border-collapse text-left text-xs">
-                    <thead class="bg-slate-50 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <thead class="bg-slate-50 text-xs font-semibold text-slate-700">
                       <tr><th class="px-3 py-2">Teknisi</th><th class="px-3 py-2 text-right">Mesin</th><th class="px-3 py-2 text-right">Komponen</th></tr>
                     </thead>
                     <tbody class="divide-y divide-slate-100 tabular-nums">
@@ -216,7 +216,7 @@
                     </tbody>
                   </table>
                 </div>
-                <p v-else class="rounded-xl bg-slate-50 px-3 py-4 text-center text-xs text-slate-400">Belum ada pengecekan pada periode ini.</p>
+                <p v-else class="rounded-md bg-slate-50 px-3 py-4 text-center text-xs text-slate-600">Belum ada pengecekan pada periode ini.</p>
               </div>
 
               <div class="recap-avoid-break">
@@ -225,17 +225,17 @@
                   <span class="font-bold text-slate-700">{{ fmtInt(data.stock.used_qty) }}</span> unit dari {{ fmtInt(data.stock.used_items) }} item ·
                   <span :class="data.stock.low_count ? 'font-semibold text-orange-700' : ''">{{ fmtInt(data.stock.low_count) }} item menipis saat ini</span>
                 </p>
-                <ul v-if="data.stock.top.length" class="divide-y divide-slate-100 rounded-xl border border-slate-100">
+                <ul v-if="data.stock.top.length" class="divide-y divide-slate-100 rounded-md border border-slate-100">
                   <li v-for="i in data.stock.top" :key="i.code" class="flex items-center gap-3 px-3 py-2">
-                    <div class="min-w-0 flex-1"><p class="truncate text-xs font-semibold text-slate-700">{{ i.name }}</p><p class="text-[10px] text-slate-400">{{ i.code }}</p></div>
-                    <span class="shrink-0 text-xs font-bold text-slate-800">{{ fmtInt(i.qty) }}<span class="font-normal text-slate-400"> {{ i.unit }}</span></span>
+                    <div class="min-w-0 flex-1"><p class="truncate text-xs font-semibold text-slate-700">{{ i.name }}</p><p class="text-xs text-slate-600">{{ i.code }}</p></div>
+                    <span class="shrink-0 text-xs font-bold text-slate-800">{{ fmtInt(i.qty) }}<span class="font-normal text-slate-600"> {{ i.unit }}</span></span>
                   </li>
                 </ul>
-                <p v-else class="rounded-xl bg-slate-50 px-3 py-4 text-center text-xs text-slate-400">Tidak ada pemakaian stok pada periode ini.</p>
+                <p v-else class="rounded-md bg-slate-50 px-3 py-4 text-center text-xs text-slate-600">Tidak ada pemakaian stok pada periode ini.</p>
               </div>
             </section>
 
-            <footer class="border-t border-slate-100 pt-3 text-[10px] leading-relaxed text-slate-400">
+            <footer class="border-t border-slate-100 pt-3 text-xs leading-relaxed text-slate-600">
               Mesin dihitung jika dijadwalkan atau dicek pada periode ini. "Selesai" = semua komponen mesin sudah dicek; "sebagian" = sebagian; "belum" = tidak ada komponen yang dicek.
               Laporan yang ditolak tidak dihitung sebagai pengecekan. Hari kerja Senin–Sabtu.
             </footer>

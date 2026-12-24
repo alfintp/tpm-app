@@ -1,5 +1,5 @@
 <template>
-  <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+  <section class="panel" aria-label="Komponen mesin">
     <MachineComponentTab
       :components="components"
       :is-manager-or-admin="isManagerOrAdmin"
@@ -18,7 +18,7 @@
       @delete="$emit('delete', $event)"
       @view-history="$emit('view-history', $event)"
     />
-  </div>
+  </section>
 </template>
 
 <script setup>

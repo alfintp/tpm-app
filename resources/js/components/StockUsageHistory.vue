@@ -1,57 +1,50 @@
 <template>
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" @click.self="$emit('close')">
-    <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-      <div class="p-5 border-b border-slate-100">
-        <h3 class="text-lg font-bold text-slate-800">Riwayat Pemakaian</h3>
-        <p class="text-sm text-slate-500 mt-0.5">{{ stock?.name }} ({{ stock?.code }})</p>
-      </div>
+  <ModalShell
+    size="xl"
+    title="Riwayat Pemakaian"
+    :subtitle="`${stock?.name ?? ''} (${stock?.code ?? ''})`"
+    @close="$emit('close')"
+  >
+    <DataTable
+      :columns="columns"
+      :rows="usages"
+      :loading="loading"
+      loading-text="Memuat riwayat pemakaian..."
+      loading-subtext="Mengambil data dari server"
+      empty-title="Belum ada riwayat pemakaian"
+      empty-subtext="Pemakaian akan tercatat saat item ini dipakai untuk penggantian komponen."
+      min-width="min-w-[640px]"
+      mobile-cards
+      :paginate="false"
+    >
+      <template #cell-used_at="{ row }">
+        <span class="text-sm font-semibold text-slate-900">{{ formatDate(row.used_at) }}</span>
+      </template>
+      <template #cell-machine="{ row }">
+        <span class="text-sm text-slate-800">{{ row.machine?.name ?? '-' }}</span>
+      </template>
+      <template #cell-component="{ row }">
+        <span class="text-sm text-slate-800">{{ row.machine_component?.name ?? '-' }}</span>
+      </template>
+      <template #cell-quantity_used="{ row }">
+        <span class="text-sm font-semibold text-red-700">{{ row.quantity_used }} {{ stock?.unit }}</span>
+      </template>
+      <template #cell-technician="{ row }">
+        <span class="text-sm text-slate-800">{{ row.technician?.full_name ?? '-' }}</span>
+      </template>
+    </DataTable>
 
-      <div class="p-5">
-        <div v-if="loading" class="text-center py-8 text-sm text-slate-400">Memuat data...</div>
-
-        <div v-else-if="usages.length === 0" class="text-center py-8">
-          <p class="text-sm text-slate-500">Belum ada riwayat pemakaian untuk item ini.</p>
-        </div>
-
-        <div v-else class="overflow-x-auto rounded-xl border border-slate-100">
-          <table class="w-full text-sm">
-            <thead class="bg-slate-50 border-b border-slate-100">
-              <tr>
-                <th class="text-left text-xs font-semibold text-slate-500 px-3 py-2">Tanggal</th>
-                <th class="text-left text-xs font-semibold text-slate-500 px-3 py-2">Mesin</th>
-                <th class="text-left text-xs font-semibold text-slate-500 px-3 py-2">Komponen</th>
-                <th class="text-right text-xs font-semibold text-slate-500 px-3 py-2">Jumlah</th>
-                <th class="text-left text-xs font-semibold text-slate-500 px-3 py-2">Teknisi</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="usage in usages" :key="usage.id" class="border-b border-slate-50">
-                <td class="px-3 py-2 text-xs font-semibold text-slate-700">{{ formatDate(usage.used_at) }}</td>
-                <td class="px-3 py-2 text-xs text-slate-700">{{ usage.machine?.name ?? '-' }}</td>
-                <td class="px-3 py-2 text-xs text-slate-600">{{ usage.machine_component?.name ?? '-' }}</td>
-                <td class="px-3 py-2 text-right text-xs font-bold text-red-600">{{ usage.quantity_used }} {{ stock?.unit }}</td>
-                <td class="px-3 py-2 text-xs text-slate-600">{{ usage.technician?.full_name ?? '-' }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      <div class="p-5 border-t border-slate-100 flex justify-end">
-        <button
-          @click="$emit('close')"
-          class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50 cursor-pointer transition-colors"
-        >
-          Tutup
-        </button>
-      </div>
-    </div>
-  </div>
+    <template #footer>
+      <button type="button" class="btn btn-secondary" @click="$emit('close')">Tutup</button>
+    </template>
+  </ModalShell>
 </template>
 
 <script setup>
 import { ref, onMounted } from 'vue';
 import axios from 'axios';
+import ModalShell from './ModalShell.vue';
+import DataTable from './DataTable.vue';
 
 const props = defineProps({
   stock: { type: Object, default: null },
@@ -61,6 +54,14 @@ defineEmits(['close']);
 
 const usages = ref([]);
 const loading = ref(true);
+
+const columns = [
+  { key: 'used_at', label: 'Tanggal' },
+  { key: 'machine', label: 'Mesin' },
+  { key: 'component', label: 'Komponen' },
+  { key: 'quantity_used', label: 'Jumlah', align: 'right' },
+  { key: 'technician', label: 'Teknisi' },
+];
 
 const formatDate = (d) => {
   if (!d) return '-';

@@ -1,21 +1,16 @@
-﻿<template>
-  <div class="w-full max-w-5xl mx-auto space-y-6">
+<template>
+  <div class="space-y-4">
     <!-- Header -->
     <PageHeader
     title="Manajemen User"
-      subtitle="Ubah role user atau hapus akun pengguna sistem TPM"
       :badge="`Total: ${users.length} Pengguna`"
       
     >
       <template #actions>
-        <Button
-          v-if="isAdmin"
-          @click="openAddModal"
-          class="bg-linear-to-tr from-brand-brown to-brand-gradation hover:opacity-90 text-brand-cream rounded-xl font-bold text-sm shadow-md gap-2 hover:cursor-pointer"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
+        <button v-if="isAdmin" type="button" @click="openAddModal" class="btn btn-primary">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z"/></svg>
           Tambah User Baru
-        </Button>
+        </button>
       </template>
     </PageHeader>
 
@@ -82,7 +77,6 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { useAuth } from '../composables/useAuth.js';
 import { showAlert, showConfirm } from '../composables/useAlert.js';
 import PageHeader from '../components/PageHeader.vue';
-import Button from '../../views/components/ui/button/Button.vue';
 import UsersListPanel from '../components/UsersListPanel.vue';
 import UserModals from '../components/UserModals.vue';
 
@@ -382,11 +376,11 @@ function getCityName(city) {
 
 function getRoleClass(role) {
   const classes = {
-    admin: 'bg-purple-50 text-purple-700 border border-purple-100',
-    manager: 'bg-blue-50 text-blue-700 border border-blue-100',
-    technician: 'bg-amber-50 text-amber-700 border border-amber-100'
+    admin: 'badge-blue',
+    manager: 'badge-amber',
+    technician: 'badge-slate'
   };
-  return classes[role] ?? 'bg-slate-100 text-slate-700 border border-slate-200';
+  return classes[role] ?? 'badge-slate';
 }
 
 function formatDate(dateStr) {
@@ -397,11 +391,11 @@ function formatDate(dateStr) {
 
 function getMachineStatusClass(status) {
   const classes = {
-    active: 'bg-emerald-50 text-emerald-700 border border-emerald-100',
-    maintenance: 'bg-amber-50 text-amber-700 border border-amber-100',
-    inactive: 'bg-slate-50 text-slate-600 border border-slate-200'
+    active: 'badge-green',
+    maintenance: 'badge-amber',
+    inactive: 'badge-slate'
   };
-  return classes[status] ?? 'bg-slate-50 text-slate-600 border border-slate-200';
+  return classes[status] ?? 'badge-slate';
 }
 
 function getMachineStatusLabel(status) {
@@ -414,9 +408,9 @@ function getMachineStatusLabel(status) {
 }
 
 function getConditionColor(pct) {
-  if (pct >= 80) return 'bg-emerald-500';
-  if (pct >= 50) return 'bg-amber-500';
-  return 'bg-rose-500';
+  if (pct >= 80) return 'bg-emerald-700';
+  if (pct >= 50) return 'bg-amber-700';
+  return 'bg-red-700';
 }
 
 onMounted(() => {

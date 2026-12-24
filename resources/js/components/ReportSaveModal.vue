@@ -1,68 +1,49 @@
 <template>
-  <div v-if="show && machine" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" @click="emit('close')"></div>
-    <div class="bg-white rounded-2xl w-full max-w-md relative z-10 shadow-2xl overflow-hidden">
-      <div class="px-6 py-4 border-b border-slate-100 flex justify-between items-center">
+  <ModalShell v-if="show && machine" title="Kirim laporan" :subtitle="machine.name" size="md" as-form @close="emit('close')" @submit="emit('submit')">
+    <div class="space-y-4">
+      <dl class="divide-y divide-slate-200 rounded-md border border-slate-300 text-sm">
+        <div class="flex justify-between gap-4 px-3 py-2"><dt class="text-slate-700">Jadwal</dt><dd class="text-right font-medium text-slate-900">{{ scheduleLabel }}</dd></div>
+        <div class="flex justify-between gap-4 px-3 py-2"><dt class="text-slate-700">Status</dt><dd class="text-right font-semibold" :class="scheduleClass || 'text-slate-900'">{{ scheduleStatus }}</dd></div>
+        <div class="flex justify-between gap-4 px-3 py-2"><dt class="text-slate-700">Komponen ringan</dt><dd class="font-semibold text-slate-900">{{ lightReportedCount }} dari {{ lightComponentCount }}</dd></div>
+        <div class="flex justify-between gap-4 px-3 py-2"><dt class="text-slate-700">Komponen berat</dt><dd class="font-semibold text-slate-900">{{ heavyReportedCount }} dari {{ heavyComponentCount }}</dd></div>
+      </dl>
+
+      <div class="grid grid-cols-2 gap-3">
         <div>
-          <h3 class="text-base font-bold text-slate-800">Konfirmasi Laporan</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Periksa ringkasan sebelum mengirim</p>
+          <label for="rsm-start" class="field-label">Jam mulai</label>
+          <input id="rsm-start" type="time" :value="startTime" required class="field" @input="emit('update:startTime', $event.target.value)" />
         </div>
-        <button @click="emit('close')" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 cursor-pointer">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
+        <div>
+          <label for="rsm-end" class="field-label">Jam selesai</label>
+          <input id="rsm-end" type="time" :value="endTime" required class="field" @input="emit('update:endTime', $event.target.value)" />
+        </div>
+        <p class="col-span-2 -mt-1 text-sm text-slate-700" aria-live="polite">
+          Durasi: <span class="font-semibold text-slate-900">{{ duration > 0 ? duration + ' menit' : '-' }}</span>.
+          Jika perangkat memakai AM/PM: 12:00 PM siang, 12:00 AM tengah malam.
+        </p>
       </div>
-      <div class="p-6 space-y-4">
-        <div class="bg-slate-50 rounded-xl p-4 space-y-2 text-sm">
-          <div class="flex justify-between gap-4"><span class="text-slate-500">Mesin</span><span class="font-semibold text-slate-700 text-right">{{ machine.name }}</span></div>
-          <div class="flex justify-between gap-4"><span class="text-slate-500">Jadwal bulan ini</span><span class="font-semibold text-slate-700 text-right">{{ scheduleLabel }}</span></div>
-          <div class="flex justify-between gap-4"><span class="text-slate-500">Status jadwal</span><span class="font-bold text-right" :class="scheduleClass">{{ scheduleStatus }}</span></div>
-          <div class="flex justify-between"><span class="text-slate-500">Komponen ringan</span><span class="font-bold text-emerald-600">{{ lightReportedCount }} / {{ lightComponentCount }}</span></div>
-          <div class="flex justify-between"><span class="text-slate-500">Komponen berat</span><span class="font-bold text-emerald-600">{{ heavyReportedCount }} / {{ heavyComponentCount }}</span></div>
-        </div>
-        <div class="grid grid-cols-3 gap-3">
-          <div class="space-y-1">
-            <label class="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Jam Mulai</label>
-            <input type="time" :value="startTime" @input="emit('update:startTime', $event.target.value)" required class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-brand-brown text-slate-700"/>
-          </div>
-          <div class="space-y-1">
-            <label class="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Jam Selesai</label>
-            <input type="time" :value="endTime" @input="emit('update:endTime', $event.target.value)" required class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2 focus:outline-none focus:ring-1 focus:ring-brand-brown text-slate-700"/>
-          </div>
-          <div class="space-y-1">
-            <label class="text-[11px] font-bold text-slate-500 uppercase tracking-wide">Durasi</label>
-            <div class="w-full text-sm border border-slate-100 rounded-xl px-3 py-2 bg-slate-50 text-slate-500 font-mono select-none">
-              {{ duration > 0 ? duration + ' menit' : '-' }}
-            </div>
-          </div>
-        </div>
-        <!-- penjelasan am pm agar user paham bedanya -->
-        <div class="text-xs text-slate-500">
-          
-          <div>AM = Pagi (00:00 - 11:59)</div>
-          <div>PM = Siang hingga Malam (12:00 - 23:59)</div>
-          
-          <div>(Tips: Jam 12:00 PM adalah siang hari, dan 12:00 AM adalah tengah malam)</div>
-        </div>
-        <div class="space-y-1.5">
-          <label class="text-xs font-bold text-slate-600 uppercase tracking-wide">Catatan Umum</label>
-          <textarea :value="notes" @input="emit('update:notes', $event.target.value)" placeholder="Ringkasan pekerjaan atau kendala..." rows="3"
-            class="w-full text-sm border border-slate-200 rounded-xl px-3.5 py-2.5 focus:outline-none focus:ring-1 focus:ring-brand-brown text-slate-700 placeholder-slate-400 resize-none"></textarea>
-        </div>
-      </div>
-      <div class="px-6 py-4 border-t border-slate-100 bg-slate-50 flex justify-end gap-3">
-        <button @click="emit('close')" class="px-4 py-2 text-slate-500 hover:text-slate-800 text-sm font-semibold cursor-pointer">Batal</button>
-        <button @click="emit('submit')" :disabled="submitting"
-          class="px-5 py-2.5 bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-sm rounded-xl shadow cursor-pointer disabled:opacity-60 flex items-center gap-2">
-          <svg v-if="submitting" class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-          Kirim Laporan
-        </button>
+
+      <div>
+        <label for="rsm-notes" class="field-label">Catatan umum (opsional)</label>
+        <textarea id="rsm-notes" :value="notes" rows="3" class="field resize-none" placeholder="Ringkasan pekerjaan atau kendala" @input="emit('update:notes', $event.target.value)"></textarea>
       </div>
     </div>
-  </div>
+
+    <template #footer>
+      <button type="button" class="btn btn-secondary px-4" @click="emit('close')">Batal</button>
+      <button type="submit" class="btn btn-success px-4" :disabled="submitting">
+        <Loader2 v-if="submitting" class="animate-spin" aria-hidden="true" />
+        {{ submitting ? 'Mengirim...' : 'Kirim laporan' }}
+      </button>
+    </template>
+  </ModalShell>
 </template>
 
 <script setup>
-defineProps({
+import { Loader2 } from 'lucide-vue-next';
+import ModalShell from './ModalShell.vue';
+
+const props = defineProps({
   show: { type: Boolean, default: false },
   machine: { type: Object, default: null },
   scheduleLabel: { type: String, default: '' },
@@ -80,4 +61,5 @@ defineProps({
 });
 
 const emit = defineEmits(['close', 'submit', 'update:startTime', 'update:endTime', 'update:notes']);
+
 </script>

@@ -1,23 +1,12 @@
 <template>
-  <div class="space-y-4 pb-24">
-
-    <!-- ══════════════════════════════════════════════════════════════
-         PAGE TITLE
-    ═══════════════════════════════════════════════════════════════════ -->
-    <div class="w-full max-w-5xl mx-auto">
-      <PageHeader title="Laporan TPM" subtitle="Pilih mesin dan jadwal untuk memulai laporan pemeriksaan">
-        <template #actions>
-          <button
-            v-if="machine"
-            @click="goToMachineDetail"
-            class="flex items-center gap-1.5 bg-white border border-slate-200 hover:border-brand-brown hover:text-brand-brown text-slate-600 text-xs font-bold px-3 py-2 rounded-xl transition-all cursor-pointer shadow-sm"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            Detail Mesin
-          </button>
-        </template>
-      </PageHeader>
-    </div>
+  <div class="space-y-3 pb-24">
+    <PageHeader title="Laporan TPM">
+      <template #actions>
+        <button v-if="machine" type="button" class="btn btn-secondary px-4" @click="goToMachineDetail">
+          <Info aria-hidden="true" /> Detail mesin
+        </button>
+      </template>
+    </PageHeader>
 
     <ReportMachineSelector
       v-model:search="machineSearch"
@@ -29,21 +18,24 @@
       @clear="clearMachine"
     />
 
-    <!-- Loading mesin data -->
-    <div v-if="loading" class="w-full max-w-5xl mx-auto bg-white rounded-2xl border border-slate-200 shadow-sm px-5 py-12 flex flex-col items-center gap-3 text-slate-400">
-      <svg class="animate-spin w-8 h-8 text-brand-brown" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-      <p class="text-sm font-semibold text-brand-brown/70">Memuat data mesin...</p>
+    <!-- Belum memilih mesin -->
+    <p v-if="!machine && !loading && !loadError && !machinesLoading" class="panel px-4 py-8 text-center text-sm text-slate-700">
+      Pilih mesin di atas untuk mulai mengisi laporan.
+    </p>
+
+    <!-- Memuat data mesin -->
+    <div v-if="loading" class="panel flex flex-col items-center gap-2 px-4 py-10" role="status" aria-live="polite">
+      <Loader2 class="size-7 animate-spin text-brand-brown" aria-hidden="true" />
+      <p class="text-sm font-medium text-slate-900">Memuat data mesin...</p>
     </div>
 
-    <!-- Error -->
-    <div v-else-if="loadError" class="w-full max-w-5xl mx-auto bg-white rounded-2xl border border-red-100 shadow-sm px-5 py-8 flex flex-col items-center gap-3 text-slate-500">
-      <svg class="w-10 h-10 text-red-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
-      <p class="text-sm font-bold text-slate-700">{{ loadError }}</p>
-      <button @click="loadMachineData" class="px-4 py-2 bg-brand-brown text-white text-xs font-bold rounded-xl cursor-pointer">Coba Lagi</button>
+    <!-- Gagal memuat -->
+    <div v-else-if="loadError" class="panel flex flex-col items-center gap-3 border-red-300 px-4 py-8 text-center" role="alert">
+      <p class="font-medium text-red-800">{{ loadError }}</p>
+      <button type="button" class="btn btn-primary px-4" @click="loadMachineData(selectedMachineId)">Coba lagi</button>
     </div>
 
     <template v-else-if="machine">
-
       <ReportSchedulePanel
         :schedule-periods="schedulePeriods"
         :selected-period="selectedPeriod"
@@ -55,6 +47,26 @@
         @request-unlock="showUnlockModal = true"
       />
 
+      <!-- Status pengajuan buka kunci -->
+      <div v-if="machine?.unlock_status === 'pending' && machine?.last_unlock_request_at" class="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900" role="status">
+        <Clock class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+        <p class="text-sm">
+          <span class="font-semibold">Pengajuan buka kunci menunggu persetujuan.</span>
+          Diajukan {{ formatDateTime(machine.last_unlock_request_at) }}<template v-if="machine.unlock_requester"> oleh {{ machine.unlock_requester.full_name }}</template>.
+          <template v-if="machine.unlock_reason">Alasan: {{ machine.unlock_reason }}</template>
+        </p>
+      </div>
+
+      <div v-if="machine?.unlock_status === 'approved' && (machine?.unlock_approved_at || machine?.unlock_expires_at)" class="flex items-start gap-2 rounded-md border border-emerald-300 bg-emerald-50 p-3 text-emerald-900" role="status">
+        <Unlock class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+        <p class="text-sm">
+          <span class="font-semibold">Buka kunci disetujui.</span>
+          <template v-if="machine.unlock_approved_at">{{ formatDateTime(machine.unlock_approved_at) }}<template v-if="machine.unlock_approver"> oleh {{ machine.unlock_approver.full_name }}</template>. </template>
+          <template v-if="machine.unlock_approval_notes">Catatan: {{ machine.unlock_approval_notes }}. </template>
+          Terbuka hingga akhir bulan ini, laporan dihitung terlambat.
+        </p>
+      </div>
+
       <ReportProgressPanel
         :progress-summaries="progressSummaries"
         :difficulty-filter="difficultyFilter"
@@ -64,40 +76,6 @@
         @update:difficulty-filter="v => difficultyFilter = v"
         @toggle:show-only-pending="showOnlyPending = !showOnlyPending"
       />
-
-      <!-- Unlock Pending Banner -->
-      <div v-if="machine?.unlock_status === 'pending' && machine?.last_unlock_request_at" class="w-full max-w-5xl mx-auto p-4 bg-amber-50 rounded-2xl border border-amber-200 flex items-start gap-3">
-        <svg class="w-5 h-5 text-amber-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-        <div class="flex-1">
-          <p class="text-xs font-bold text-amber-800">Pengajuan Buka Kunci Menunggu Persetujuan</p>
-          <p class="text-[11px] text-amber-700 mt-0.5">
-            Diajukan pada: {{ formatDateTime(machine.last_unlock_request_at) }}
-            <span v-if="machine.unlock_requester"> oleh <strong>{{ machine.unlock_requester.full_name }}</strong></span>
-          </p>
-          <p v-if="machine.unlock_reason" class="text-[11px] text-amber-600 mt-0.5 italic">"{{ machine.unlock_reason }}"</p>
-        </div>
-      </div>
-
-      <!-- Unlock Approved Banner -->
-      <div v-if="machine?.unlock_status === 'approved' && (machine?.unlock_approved_at || machine?.unlock_expires_at)" class="w-full max-w-5xl mx-auto p-4 bg-emerald-50 rounded-2xl border border-emerald-200 flex items-start gap-3">
-        <svg class="w-5 h-5 text-emerald-500 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-        <div class="flex-1">
-          <p class="text-xs font-bold text-emerald-800">Pengajuan Buka Kunci Disetujui</p>
-          <p class="text-[11px] text-emerald-700 mt-0.5">
-            <template v-if="machine.unlock_approved_at">
-              Disetujui pada: {{ formatDateTime(machine.unlock_approved_at) }}
-              <span v-if="machine.unlock_approver"> oleh <strong>{{ machine.unlock_approver.full_name }}</strong></span>
-            </template>
-            <template v-else>
-              Mesin ini telah dibuka kuncinya.
-            </template>
-          </p>
-          <p v-if="machine.unlock_approval_notes" class="text-[11px] text-emerald-600 mt-0.5 italic">Catatan: "{{ machine.unlock_approval_notes }}"</p>
-          <p class="text-[10px] text-emerald-500 mt-1 font-semibold">Mesin terbuka hingga akhir bulan ini. Laporan akan masuk kategori Terlambat.</p>
-        </div>
-      </div>
-
-      
 
       <ReportComponentTable
         v-model:search="componentSearch"
@@ -111,19 +89,24 @@
         :get-difficulty-badge-class="getDifficultyBadgeClass"
         :stock-list="stockList"
       />
-
     </template>
 
-    <button
+    <!-- Bar simpan: melayang di bawah, ruang cadangan pb-24 di atas agar komponen terakhir tidak tertutup -->
+    <div
       v-if="machine && (!selectedPeriod?.isLocked || isUnscheduled)"
-      @click="triggerSaveReport"
-      :disabled="submitting || !hasCheckedComponents"
-      class="fixed bottom-4 right-4 z-40 flex items-center gap-2 px-4 py-3 sm:px-5 sm:py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-100 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-sm font-bold rounded-2xl shadow-lg transition-all cursor-pointer"
+      class="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-xl items-center justify-between gap-3 rounded-lg border border-slate-300 bg-white p-2.5 shadow-lg"
+      role="region"
+      aria-label="Simpan laporan"
     >
-      <svg v-if="submitting" class="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-      <svg v-else class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"/></svg>
-      Simpan Laporan
-    </button>
+      <p class="pl-1 text-sm text-slate-900" aria-live="polite">
+        <span class="font-bold">{{ readyCount }}</span> komponen siap dikirim
+      </p>
+      <button type="button" class="btn btn-success shrink-0 px-4" :disabled="submitting || !hasCheckedComponents" @click="triggerSaveReport">
+        <Loader2 v-if="submitting" class="animate-spin" aria-hidden="true" />
+        <Check v-else aria-hidden="true" />
+        Simpan laporan
+      </button>
+    </div>
 
     <ReportSaveModal
       :show="showSaveModal"
@@ -166,6 +149,7 @@ import axios from 'axios';
 import { router } from '@inertiajs/vue3';
 import { showAlert, showConfirm } from '../composables/useAlert.js';
 import { useAuth } from '../composables/useAuth.js';
+import { Info, Clock, Unlock, Loader2, Check } from 'lucide-vue-next';
 import PageHeader from '../components/PageHeader.vue';
 import ReportMachineSelector from '../components/ReportMachineSelector.vue';
 import ReportSchedulePanel from '../components/ReportSchedulePanel.vue';
@@ -260,7 +244,7 @@ const fetchMaintenanceWindow = async () => {
   }
 };
 
-// ── Time inputs (no date — auto today) ────────────────────────────────────
+// ── Time inputs (no date , auto today) ────────────────────────────────────
 const maintenanceDate = ref(new Date().toISOString().split('T')[0]);
 const startTime = ref('');
 const endTime = ref('');
@@ -327,9 +311,9 @@ const formatDateTime = (d) => {
 };
 
 const condClass = (pct) => {
-  if (pct < 50) return 'text-red-500';
-  if (pct < 80) return 'text-amber-500';
-  return 'text-emerald-500';
+  if (pct < 50) return 'text-red-800';
+  if (pct < 80) return 'text-amber-800';
+  return 'text-emerald-800';
 };
 
 const getDifficultyBadgeClass = (difficulty) => {
@@ -437,7 +421,7 @@ const selectPeriod = async (period) => {
   componentSearch.value = '';
   showOnlyPending.value = false;
   // Maintenance date always reflects the actual date the report is being made (today),
-  // not the schedule's due date — otherwise lateness can never be detected on the backend.
+  // not the schedule's due date , otherwise lateness can never be detected on the backend.
   maintenanceDate.value = dateKey(new Date());
   applyPeriodProgress(period);
 };
@@ -658,6 +642,7 @@ const filteredPendingComponents = computed(() => filteredComponentsList.value.fi
 
 // ── Global stats ───────────────────────────────────────────────────────────
 const doneCount = computed(() => componentsList.value.filter(c => isCompDone(c)).length);
+const readyCount = computed(() => componentsList.value.filter(c => isCompDone(c) && !c.isLocked).length);
 const hasCheckedComponents = computed(() => componentsList.value.some(c => isCompDone(c) && !c.isLocked));
 const lightComponentCount = computed(() => componentsList.value.filter(c => c.difficulty === 'ringan').length);
 const heavyComponentCount = computed(() => componentsList.value.filter(c => c.difficulty !== 'ringan').length);
@@ -679,10 +664,10 @@ const reportScheduleStatus = computed(() => {
     : 'Tepat waktu';
 });
 const reportScheduleClass = computed(() => {
-  if (isUnscheduled.value) return 'text-indigo-600';
+  if (isUnscheduled.value) return 'text-slate-900';
   if (!selectedPeriod.value) return '';
   const daysPastGrace = -selectedPeriod.value.diffDays - maintenanceWindow.value.days_after;
-  return daysPastGrace > 0 ? 'text-red-600' : 'text-emerald-600';
+  return daysPastGrace > 0 ? 'text-red-800' : 'text-emerald-800';
 });
 
 const totalCompliance = computed(() => {

@@ -1,112 +1,101 @@
 <template>
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" @click.self="$emit('close')">
-    <div class="bg-white rounded-2xl shadow-xl w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-      <div class="p-5 border-b border-slate-100">
-        <h3 class="text-lg font-bold text-slate-800">Import Stok</h3>
-        <p class="text-sm text-slate-500 mt-0.5">Tambah atau perbarui stok secara massal. Kode yang sudah ada akan diperbarui.</p>
+  <ModalShell
+    size="xl"
+    title="Import Stok"
+    subtitle="Tambah atau perbarui stok secara massal. Kode yang sudah ada akan diperbarui."
+    @close="$emit('close')"
+  >
+    <div class="space-y-4">
+      <div class="flex flex-wrap gap-2">
+        <button type="button" class="btn btn-secondary" @click="addRow">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
+          Tambah Baris
+        </button>
+        <button type="button" class="btn btn-secondary" @click="pasteFromClipboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+          Paste dari Excel
+        </button>
+        <button type="button" class="btn btn-secondary" @click="triggerFileInput">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
+          Upload Excel
+        </button>
+        <input
+          ref="fileInputRef"
+          type="file"
+          accept=".xlsx,.xls,.csv"
+          class="hidden"
+          aria-label="Pilih file Excel atau CSV"
+          @change="handleFileUpload"
+        />
       </div>
 
-      <div class="p-5 space-y-4">
-        <div class="flex gap-2">
-          <button
-            @click="addRow"
-            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:border-brand-brown hover:text-brand-brown cursor-pointer transition-colors"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-            Tambah Baris
-          </button>
-          <button
-            @click="pasteFromClipboard"
-            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:border-brand-brown hover:text-brand-brown cursor-pointer transition-colors"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
-            Paste dari Excel
-          </button>
-          <button
-            @click="triggerFileInput"
-            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-600 hover:border-brand-brown hover:text-brand-brown cursor-pointer transition-colors"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"/></svg>
-            Upload Excel
-          </button>
-          <input
-            ref="fileInputRef"
-            type="file"
-            accept=".xlsx,.xls,.csv"
-            class="hidden"
-            @change="handleFileUpload"
-          />
+      <!-- Grid satu DOM: kolom tabel di layar lebar, kartu berlabel di HP -->
+      <div class="overflow-hidden rounded-lg border border-slate-200">
+        <div :class="['hidden gap-2 border-b border-slate-200 bg-slate-100 px-2 py-2 text-sm font-semibold text-slate-800 sm:grid', gridCols]">
+          <span>Kode</span>
+          <span>Kategori</span>
+          <span>Nama</span>
+          <span class="text-right">Qty</span>
+          <span>Unit</span>
+          <span class="text-right">Limit</span>
+          <span class="sr-only">Hapus</span>
         </div>
 
-        <div class="overflow-x-auto rounded-xl border border-slate-100">
-          <table class="w-full text-sm">
-            <thead class="bg-slate-50 border-b border-slate-100">
-              <tr>
-                <th class="text-left text-xs font-semibold text-slate-500 px-3 py-2">Kode</th>
-                <th class="text-left text-xs font-semibold text-slate-500 px-3 py-2">Kategori</th>
-                <th class="text-left text-xs font-semibold text-slate-500 px-3 py-2">Nama</th>
-                <th class="text-right text-xs font-semibold text-slate-500 px-3 py-2 w-16">Qty</th>
-                <th class="text-left text-xs font-semibold text-slate-500 px-3 py-2 w-20">Unit</th>
-                <th class="text-right text-xs font-semibold text-slate-500 px-3 py-2 w-16">Limit</th>
-                <th class="w-10"></th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr v-for="(row, i) in rows" :key="i" class="border-b border-slate-50">
-                <td class="px-3 py-1.5">
-                  <input v-model="row.code" type="text" placeholder="STK-001" class="w-full rounded-lg border border-slate-200 px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand-brown" />
-                </td>
-                <td class="px-3 py-1.5">
-                  <input v-model="row.category" type="text" placeholder="Mechanical" class="w-full rounded-lg border border-slate-200 px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand-brown" />
-                </td>
-                <td class="px-3 py-1.5">
-                  <input v-model="row.name" type="text" placeholder="Nama item" class="w-full rounded-lg border border-slate-200 px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand-brown" />
-                </td>
-                <td class="px-3 py-1.5">
-                  <input v-model.number="row.quantity" type="number" min="0" class="w-full rounded-lg border border-slate-200 px-2 py-1 text-xs text-right focus:outline-none focus:ring-1 focus:ring-brand-brown" />
-                </td>
-                <td class="px-3 py-1.5">
-                  <input v-model="row.unit" type="text" placeholder="pcs" class="w-full rounded-lg border border-slate-200 px-2 py-1 text-xs focus:outline-none focus:ring-1 focus:ring-brand-brown" />
-                </td>
-                <td class="px-3 py-1.5">
-                  <input v-model.number="row.limit_qty" type="number" min="0" class="w-full rounded-lg border border-slate-200 px-2 py-1 text-xs text-right focus:outline-none focus:ring-1 focus:ring-brand-brown" />
-                </td>
-                <td class="px-2 py-1.5">
-                  <button @click="rows.splice(i, 1)" class="p-1 text-slate-400 hover:text-red-500 cursor-pointer">
-                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div class="rounded-xl bg-slate-50 border border-slate-100 p-3 space-y-1">
-          <p class="text-xs font-semibold text-slate-600">Format Excel/CSV:</p>
-          <p class="text-[10px] text-slate-400">Kolom: Kode | Kategori | Nama | Qty | Unit | Limit</p>
-          <p class="text-[10px] text-slate-400">Wajib: Kode & Nama. Opsional: Kategori, Qty (default 0), Unit (default pcs), Limit (default 1)</p>
-          <p class="text-[10px] text-slate-400">Bisa dengan atau tanpa header row. Jika ada header berisi "Kode"/"Code", otomatis dilewati.</p>
-          <p class="text-[10px] text-slate-400">Paste juga didukung: copy dari Excel lalu klik "Paste dari Excel".</p>
-        </div>
+        <ul class="max-h-[50vh] divide-y divide-slate-100 overflow-y-auto">
+          <li v-for="(row, i) in rows" :key="i" :class="['grid grid-cols-2 gap-2 p-3 sm:items-center sm:p-2', gridCols]">
+            <label>
+              <span class="mb-1 block text-xs font-medium text-slate-700 sm:sr-only">Kode</span>
+              <input v-model="row.code" type="text" placeholder="STK-001" class="field" />
+            </label>
+            <label>
+              <span class="mb-1 block text-xs font-medium text-slate-700 sm:sr-only">Kategori</span>
+              <input v-model="row.category" type="text" placeholder="Mechanical" class="field" />
+            </label>
+            <label class="col-span-2 sm:col-span-1">
+              <span class="mb-1 block text-xs font-medium text-slate-700 sm:sr-only">Nama</span>
+              <input v-model="row.name" type="text" placeholder="Nama item" class="field" />
+            </label>
+            <label>
+              <span class="mb-1 block text-xs font-medium text-slate-700 sm:sr-only">Qty</span>
+              <input v-model.number="row.quantity" type="number" inputmode="numeric" min="0" class="field sm:text-right" />
+            </label>
+            <label>
+              <span class="mb-1 block text-xs font-medium text-slate-700 sm:sr-only">Unit</span>
+              <input v-model="row.unit" type="text" placeholder="pcs" class="field" />
+            </label>
+            <label>
+              <span class="mb-1 block text-xs font-medium text-slate-700 sm:sr-only">Limit</span>
+              <input v-model.number="row.limit_qty" type="number" inputmode="numeric" min="0" class="field sm:text-right" />
+            </label>
+            <button
+              type="button"
+              class="btn btn-ghost btn-icon btn-icon-danger col-span-2 justify-self-end sm:col-span-1 sm:justify-self-auto"
+              :aria-label="`Hapus baris ${i + 1}`"
+              :title="`Hapus baris ${i + 1}`"
+              @click="rows.splice(i, 1)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+          </li>
+        </ul>
       </div>
 
-      <div class="p-5 border-t border-slate-100 flex justify-end gap-2">
-        <button
-          @click="$emit('close')"
-          class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50 cursor-pointer transition-colors"
-        >
-          Batal
-        </button>
-        <button
-          @click="submit"
-          :disabled="saving || validRows.length === 0"
-          class="px-4 py-2 rounded-xl bg-brand-gradation text-white text-sm font-bold hover:shadow-md cursor-pointer transition-all disabled:opacity-50"
-        >
-          {{ saving ? 'Mengimpor...' : `Import ${validRows.length} Item` }}
-        </button>
+      <div class="space-y-1 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">
+        <p class="font-semibold text-slate-900">Format Excel/CSV:</p>
+        <p>Kolom: Kode | Kategori | Nama | Qty | Unit | Limit</p>
+        <p>Wajib: Kode &amp; Nama. Opsional: Kategori, Qty (default 0), Unit (default pcs), Limit (default 1)</p>
+        <p>Bisa dengan atau tanpa header row. Jika ada header berisi "Kode"/"Code", otomatis dilewati.</p>
+        <p>Paste juga didukung: copy dari Excel lalu klik "Paste dari Excel".</p>
       </div>
     </div>
-  </div>
+
+    <template #footer>
+      <button type="button" class="btn btn-secondary" @click="$emit('close')">Batal</button>
+      <button type="button" class="btn btn-primary" :disabled="saving || validRows.length === 0" @click="submit">
+        {{ saving ? 'Mengimpor...' : `Import ${validRows.length} Item` }}
+      </button>
+    </template>
+  </ModalShell>
 </template>
 
 <script setup>
@@ -114,6 +103,10 @@ import { ref, computed } from 'vue';
 import axios from 'axios';
 import * as XLSX from 'xlsx';
 import { showAlert } from '../composables/useAlert.js';
+import ModalShell from './ModalShell.vue';
+
+// Kolom grid baris input: Kode, Kategori, Nama, Qty, Unit, Limit, Hapus (hanya layar >= sm).
+const gridCols = 'sm:grid-cols-[8rem_8rem_minmax(0,1fr)_5rem_5rem_5rem_2.75rem]';
 
 const emit = defineEmits(['close', 'imported']);
 

@@ -1,37 +1,30 @@
 <template>
-  <div v-if="loading" class="flex flex-col items-center justify-center py-24 gap-4 text-slate-400">
+  <div v-if="loading" class="flex flex-col items-center justify-center gap-3 py-24 text-slate-700" role="status">
     <Spinner class="size-10 text-brand-brown" />
-    <p class="font-semibold text-slate-500">Memuat data mesin...</p>
+    <p class="font-semibold">Memuat data mesin...</p>
   </div>
 
-  <div v-else-if="machine" class="w-full max-w-5xl mx-auto space-y-6">
-    <!-- Header -->
-    <PageHeader :title="machine.name" :subtitle="'Maintenance Report' + (machine.location ? ' · ' + machine.location : '')">
+  <div v-else-if="machine" class="space-y-4">
+    <PageHeader :title="machine.name" :subtitle="'Laporan maintenance' + (machine.location ? ', ' + machine.location : '')">
       <template #title-extra>
-        <span v-if="machine.kode" class="px-2.5 py-0.5 bg-slate-100 text-slate-600 rounded-lg text-xs font-mono font-bold border border-slate-200">{{ machine.kode }}</span>
-        <span v-if="machine.kota" class="px-2.5 py-0.5 bg-brand-cream text-brand-gradation rounded-lg text-xs font-extrabold uppercase tracking-wide border border-brand-cream/50">{{ machine.kota === 'sby' ? 'Surabaya' : 'Pasuruan' }}</span>
+        <p v-if="machine.kode || machine.kota" class="mt-2 flex flex-wrap items-center gap-1.5">
+          <span v-if="machine.kode" class="badge badge-slate font-mono">{{ machine.kode }}</span>
+          <span v-if="machine.kota" class="badge border-brand-cream bg-brand-cream text-brand-brown">{{ machine.kota === 'sby' ? 'Surabaya' : 'Pasuruan' }}</span>
+        </p>
       </template>
       <template #actions>
-        <Button @click="handleNavigateBack" class="bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium shadow-sm gap-2 hover:cursor-pointer">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 19l-7-7m0 0l7-7m-7 7h18"/></svg>
+        <button type="button" class="btn btn-secondary" @click="handleNavigateBack">
+          <ArrowLeft aria-hidden="true" />
           Kembali
-        </Button>
-        <Button
-          v-if="canReport"
-          @click="goToReportPage"
-          class="bg-linear-to-tr from-brand-brown to-brand-gradation hover:opacity-90 text-white rounded-xl font-semibold text-sm gap-2 shadow-sm hover:cursor-pointer"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6 4h6"/></svg>
-          Buat Laporan Baru
-        </Button>
-        <Button
-          v-if="can('machine.edit')"
-          @click="openEditMachine"
-          class="bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-medium shadow-sm gap-2 hover:cursor-pointer"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+        </button>
+        <button v-if="can('machine.edit')" type="button" class="btn btn-secondary" @click="openEditMachine">
+          <Pencil aria-hidden="true" />
           Edit Mesin
-        </Button>
+        </button>
+        <button v-if="canReport" type="button" class="btn btn-primary" @click="goToReportPage">
+          <ClipboardPlus aria-hidden="true" />
+          Buat Laporan Baru
+        </button>
       </template>
     </PageHeader>
 
@@ -67,30 +60,31 @@
       :coverage-stat-label="coverageStatLabel"
     />
 
-    <!-- Monthly Report Card -->
-    <MachineMonthlyReportCard
-      :records="machine.records ?? []"
-      :format-date-time="formatDateTime"
-    />
+    <div class="space-y-3">
+      <MachineMonthlyReportCard
+        :records="machine.records ?? []"
+        :format-date-time="formatDateTime"
+      />
 
-    <MachineDetailTabs
-      :components="machine.components ?? []"
-      :is-manager-or-admin="isManagerOrAdmin"
-      :can-create-component="can('component.create')"
-      :can-edit-component="can('component.edit')"
-      :can-delete-component="can('component.delete')"
-      :can-import-component="can('component.import')"
-      :get-color-theme="getColorTheme"
-      :format-date="formatDate"
-      :get-last-replacement="getLastReplacementDate"
-      :get-last-maintenance="getLastMaintenanceDate"
-      @add="openAddComponent"
-      @import="triggerComponentImport"
-      @import-indicators="showIndicatorImportModal = true"
-      @edit="openEditComponent"
-      @delete="deleteComponent"
-      @view-history="openComponentHistory"
-    />
+      <MachineDetailTabs
+        :components="machine.components ?? []"
+        :is-manager-or-admin="isManagerOrAdmin"
+        :can-create-component="can('component.create')"
+        :can-edit-component="can('component.edit')"
+        :can-delete-component="can('component.delete')"
+        :can-import-component="can('component.import')"
+        :get-color-theme="getColorTheme"
+        :format-date="formatDate"
+        :get-last-replacement="getLastReplacementDate"
+        :get-last-maintenance="getLastMaintenanceDate"
+        @add="openAddComponent"
+        @import="triggerComponentImport"
+        @import-indicators="showIndicatorImportModal = true"
+        @edit="openEditComponent"
+        @delete="deleteComponent"
+        @view-history="openComponentHistory"
+      />
+    </div>
 
     <!-- Modals -->
     <ComponentForm
@@ -112,7 +106,6 @@
       @saved="onMachineSaved"
     />
 
-    <!-- Import Components Excel Modal -->
     <MachineImportModal
       :show="showComponentImportModal"
       type="component"
@@ -132,13 +125,21 @@
       @close="showUnlockModal = false"
       @submitted="m => { machine = m; showUnlockModal = false; }"
     />
-    </div>
+  </div>
 
+  <div v-else class="panel mx-auto max-w-lg p-6 text-center">
+    <p class="text-base font-semibold text-slate-900">Data mesin tidak dapat dimuat.</p>
+    <p class="mt-1 text-sm text-slate-700">Mesin mungkin sudah dihapus atau Anda tidak punya akses.</p>
+    <button type="button" class="btn btn-secondary mt-4" @click="handleNavigateBack">
+      <ArrowLeft aria-hidden="true" />
+      Kembali
+    </button>
+  </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
-import { Lock, Unlock } from 'lucide-vue-next';
+import { Lock, Unlock, ArrowLeft, Pencil, ClipboardPlus } from 'lucide-vue-next';
 import axios from 'axios';
 import { showAlert, showUnsavedConfirm, showConfirm } from '../composables/useAlert.js';
 import ComponentForm from '../components/ComponentForm.vue';
@@ -153,7 +154,6 @@ import MachineImportModal from '../components/MachineImportModal.vue';
 import MachineMonthlyReportCard from '../components/MachineMonthlyReportCard.vue';
 import IndicatorImportModal from '../components/IndicatorImportModal.vue';
 import Spinner from '../../views/components/ui/spinner/Spinner.vue';
-import Button from '../../views/components/ui/button/Button.vue';
 import ReportMachineSelector from '../components/ReportMachineSelector.vue';
 import MachineUnlockRequestModal from '../components/MachineUnlockRequestModal.vue';
 import { getMonthlyPeriods, getCurrentPeriod, getNextUpcomingPeriod } from '../composables/useSchedulePeriods.js';
@@ -331,18 +331,18 @@ const componentCoverageStats = computed(() => {
 const coverageStatClass = (stat) => {
   const period = monthlyPeriods.value[stat.period];
   const isPeriodActive = period ? isPeriodActiveOrPast(period) : true;
-  if (!isPeriodActive) return 'bg-slate-50 border-slate-200 text-slate-400';
-  if (stat.checked === 0) return 'bg-red-50 border-red-200 text-red-700';
-  if (stat.checked >= stat.total) return 'bg-green-50 border-green-200 text-green-700';
-  return 'bg-amber-50 border-amber-200 text-amber-700';
+  if (!isPeriodActive) return 'bg-slate-50 border-slate-200 text-slate-600';
+  if (stat.checked === 0) return 'bg-red-50 border-red-200 text-red-800';
+  if (stat.checked >= stat.total) return 'bg-emerald-50 border-emerald-200 text-emerald-800';
+  return 'bg-amber-50 border-amber-200 text-amber-800';
 };
 const coverageStatIconClass = (stat) => {
   const period = monthlyPeriods.value[stat.period];
   const isPeriodActive = period ? isPeriodActiveOrPast(period) : true;
-  if (!isPeriodActive) return 'text-slate-300';
-  if (stat.checked === 0) return 'text-red-400';
-  if (stat.checked >= stat.total) return 'text-green-500';
-  return 'text-amber-500';
+  if (!isPeriodActive) return 'text-slate-500';
+  if (stat.checked === 0) return 'text-red-700';
+  if (stat.checked >= stat.total) return 'text-emerald-700';
+  return 'text-amber-700';
 };
 const coverageStatIcon = (stat) => {
   if (stat.checked >= stat.total)
@@ -354,10 +354,10 @@ const coverageStatIcon = (stat) => {
 const coverageStatBadgeClass = (stat) => {
   const period = monthlyPeriods.value[stat.period];
   const isPeriodActive = period ? isPeriodActiveOrPast(period) : true;
-  if (!isPeriodActive) return 'bg-slate-100 text-slate-500';
-  if (stat.checked === 0) return 'bg-red-100 text-red-600';
-  if (stat.checked >= stat.total) return 'bg-green-100 text-green-700';
-  return 'bg-amber-100 text-amber-700';
+  if (!isPeriodActive) return 'text-slate-600';
+  if (stat.checked === 0) return 'text-red-800';
+  if (stat.checked >= stat.total) return 'text-emerald-800';
+  return 'text-amber-800';
 };
 const coverageStatLabel = (stat) => {
   if (stat.checked === 0) return 'Belum';
@@ -408,34 +408,34 @@ const getPeriodCardClass = (periodIdx) => {
   const periodStats = coverageStatsByPeriod.value[periodIdx] || [];
   const allComplete = periodStats.every(s => s.checked >= s.total);
   const anyStarted = periodStats.some(s => s.checked > 0);
-  if (allComplete) return 'bg-green-50 border-green-200';
+  if (allComplete) return 'bg-emerald-50 border-emerald-200';
   if (anyStarted) return 'bg-amber-50 border-amber-200';
   return 'bg-red-50 border-red-200';
 };
 
 const getPeriodCardTextClass = (periodIdx) => {
   const period = monthlyPeriods.value[periodIdx];
-  if (!period) return 'text-slate-500';
+  if (!period) return 'text-slate-700';
   const isPeriodActive = isPeriodActiveOrPast(period);
-  if (!isPeriodActive) return 'text-slate-400';
+  if (!isPeriodActive) return 'text-slate-600';
   const periodStats = coverageStatsByPeriod.value[periodIdx] || [];
   const allComplete = periodStats.every(s => s.checked >= s.total);
   const anyStarted = periodStats.some(s => s.checked > 0);
-  if (allComplete) return 'text-green-700';
-  if (anyStarted) return 'text-amber-700';
-  return 'text-red-700';
+  if (allComplete) return 'text-emerald-800';
+  if (anyStarted) return 'text-amber-800';
+  return 'text-red-800';
 };
 
 // Helper functions for schedule info in period cards
 const getPeriodScheduleBadgeClass = (periodIdx) => {
   const period = monthlyPeriods.value[periodIdx];
-  if (!period) return 'bg-slate-100 text-slate-500';
+  if (!period) return 'badge-slate';
   const days = getPeriodDaysUntil(period);
   const isCurrent = currentPeriod.value && currentPeriod.value.due.getTime() === period.due.getTime();
-  if (period.due > new Date() && !isCurrent) return 'bg-slate-100 text-slate-500';
-  if (days < 0) return 'bg-red-100 text-red-700';
-  if (days === 0) return 'bg-amber-100 text-amber-700';
-  return 'bg-green-100 text-green-700';
+  if (period.due > new Date() && !isCurrent) return 'badge-slate';
+  if (days < 0) return 'badge-red';
+  if (days === 0) return 'badge-amber';
+  return 'badge-green';
 };
 
 const getPeriodScheduleLabel = (periodIdx) => {
@@ -451,24 +451,24 @@ const getPeriodScheduleLabel = (periodIdx) => {
 
 const getPeriodScheduleIconClass = (periodIdx) => {
   const period = monthlyPeriods.value[periodIdx];
-  if (!period) return 'text-slate-300';
+  if (!period) return 'text-slate-500';
   const days = getPeriodDaysUntil(period);
   const isCurrent = currentPeriod.value && currentPeriod.value.due.getTime() === period.due.getTime();
-  if (period.due > new Date() && !isCurrent) return 'text-slate-300';
-  if (days < 0) return 'text-red-500';
-  if (days === 0) return 'text-amber-500';
-  return 'text-green-500';
+  if (period.due > new Date() && !isCurrent) return 'text-slate-500';
+  if (days < 0) return 'text-red-700';
+  if (days === 0) return 'text-amber-700';
+  return 'text-emerald-700';
 };
 
 const getPeriodScheduleTextClass = (periodIdx) => {
   const period = monthlyPeriods.value[periodIdx];
-  if (!period) return 'text-slate-400';
+  if (!period) return 'text-slate-600';
   const days = getPeriodDaysUntil(period);
   const isCurrent = currentPeriod.value && currentPeriod.value.due.getTime() === period.due.getTime();
-  if (period.due > new Date() && !isCurrent) return 'text-slate-400';
-  if (days < 0) return 'text-red-700';
-  if (days === 0) return 'text-amber-700';
-  return 'text-slate-700';
+  if (period.due > new Date() && !isCurrent) return 'text-slate-600';
+  if (days < 0) return 'text-red-800';
+  if (days === 0) return 'text-amber-800';
+  return 'text-slate-800';
 };
 
 const getPeriodScheduleDate = (periodIdx) => {
@@ -479,13 +479,13 @@ const getPeriodScheduleDate = (periodIdx) => {
 
 const getPeriodScheduleDaysClass = (periodIdx) => {
   const period = monthlyPeriods.value[periodIdx];
-  if (!period) return 'text-slate-400';
+  if (!period) return 'text-slate-600';
   const days = getPeriodDaysUntil(period);
   const isCurrent = currentPeriod.value && currentPeriod.value.due.getTime() === period.due.getTime();
-  if (period.due > new Date() && !isCurrent) return 'text-slate-400';
-  if (days < 0) return 'text-red-600';
-  if (days === 0) return 'text-amber-600';
-  return 'text-green-600';
+  if (period.due > new Date() && !isCurrent) return 'text-slate-600';
+  if (days < 0) return 'text-red-800';
+  if (days === 0) return 'text-amber-800';
+  return 'text-emerald-800';
 };
 
 const getPeriodScheduleDaysLabel = (periodIdx) => {
@@ -585,7 +585,7 @@ const isSameDay = (d1, d2) => {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
 };
 
-// Canonical maintenance period computation — delegated to useSchedulePeriods.js so
+// Canonical maintenance period computation, delegated to useSchedulePeriods.js so
 // every page (alerts, machine picker, report period selector) stays consistent.
 const monthlyPeriods = computed(() => getMonthlyPeriods(machine.value?.schedules ?? []));
 
@@ -965,7 +965,7 @@ const maintenanceBannerClass = computed(() => {
 
 const maintenanceBannerIconClass = computed(() => {
   const d = maintenanceDaysFromNow.value;
-  if (d === null)  return 'text-slate-400';
+  if (d === null)  return 'text-slate-600';
   if (d < 0)       return 'text-red-500';
   if (d === 0)     return 'text-amber-500';
   return 'text-green-500';
@@ -982,14 +982,14 @@ const maintenanceBannerTextClass = computed(() => {
 const maintenanceBannerTitle = computed(() => {
   const d = maintenanceDaysFromNow.value;
   if (d === null)  return 'Jadwal Maintenance';
-  if (d < 0)       return 'Jadwal Maintenance';           // terlambat — tanpa "Berikutnya"
-  if (d === 0)     return 'Jadwal Maintenance';           // hari ini — tanpa "Berikutnya"
-  return 'Jadwal Maintenance Berikutnya';                  // future — sudah dicek, tampilkan berikutnya
+  if (d < 0)       return 'Jadwal Maintenance';           // terlambat, tanpa "Berikutnya"
+  if (d === 0)     return 'Jadwal Maintenance';           // hari ini, tanpa "Berikutnya"
+  return 'Jadwal Maintenance Berikutnya';                  // future, sudah dicek, tampilkan berikutnya
 });
 
 const maintenanceDaysClass = computed(() => {
   const d = maintenanceDaysFromNow.value;
-  if (d === null)  return 'text-slate-400';
+  if (d === null)  return 'text-slate-600';
   if (d < 0)       return 'text-red-600';
   if (d === 0)     return 'text-amber-600';
   return 'text-green-600';
@@ -1031,7 +1031,7 @@ const getPeriodTextClass = (period) => {
   const days = getPeriodDaysUntil(period);
   const isCurrent = currentPeriod.value && currentPeriod.value.due.getTime() === due.getTime();
 
-  if (due > today && !isCurrent) return 'text-slate-400';
+  if (due > today && !isCurrent) return 'text-slate-600';
   if (days < 0) return 'text-red-700';
   if (days === 0) return 'text-amber-700';
   return 'text-slate-700';
@@ -1043,7 +1043,7 @@ const getPeriodDaysClass = (period) => {
   const days = getPeriodDaysUntil(period);
   const isCurrent = currentPeriod.value && currentPeriod.value.due.getTime() === due.getTime();
 
-  if (due > today && !isCurrent) return 'text-slate-400';
+  if (due > today && !isCurrent) return 'text-slate-600';
   if (days < 0) return 'text-red-600';
   if (days === 0) return 'text-amber-600';
   return 'text-green-600';
@@ -1309,7 +1309,7 @@ const handleForceReport = async () => {
 };
 
 const ensureWorkTime = () => {
-  // No auto-fill — user must fill manually. Only used as a no-op guard.
+  // No auto-fill, user must fill manually. Only used as a no-op guard.
 };
 
 const openWorkTimeConfirm = () => {
@@ -1416,17 +1416,18 @@ const frequencyLabel = (days) => {
   return map[Number(days)] ?? (days ? `Setiap ${days} hari` : '');
 };
 
+// Teks 700 di atas putih (>= 5:1); bar memakai 700 juga (>= 3:1 terhadap slate-200).
 const getColorTheme = (pct) => {
-  if (!pct && pct !== 0) return { textClass: 'text-slate-400', chipClass: 'bg-slate-50 border-slate-200 text-slate-500' };
-  if (pct < 50) return { textClass: 'text-red-500', chipClass: 'bg-red-50 border-red-200 text-red-700' };
-  if (pct < 80) return { textClass: 'text-amber-500', chipClass: 'bg-amber-50 border-amber-200 text-amber-700' };
-  return { textClass: 'text-green-500', chipClass: 'bg-green-50 border-green-200 text-green-700' };
+  if (!pct && pct !== 0) return { textClass: 'text-slate-600', barClass: 'bg-slate-500', chipClass: 'badge-slate' };
+  if (pct < 50) return { textClass: 'text-red-700', barClass: 'bg-red-700', chipClass: 'badge-red' };
+  if (pct < 80) return { textClass: 'text-amber-700', barClass: 'bg-amber-700', chipClass: 'badge-amber' };
+  return { textClass: 'text-emerald-700', barClass: 'bg-emerald-700', chipClass: 'badge-green' };
 };
 
 const getCategoryBarClass = (pct) => {
-  if (pct < 50) return 'bg-red-400';
-  if (pct < 80) return 'bg-amber-400';
-  return 'bg-green-400';
+  if (pct < 50) return 'bg-red-700';
+  if (pct < 80) return 'bg-amber-700';
+  return 'bg-emerald-700';
 };
 
 const categoryConditionStats = computed(() => {
@@ -1459,13 +1460,13 @@ const getConditionLabel = (pct) => {
 
 const getActionTypeClass = (type) => {
   const map = {
-    replace: 'bg-red-100 text-red-700',
-    repair: 'bg-orange-100 text-orange-700',
-    inspect: 'bg-blue-100 text-blue-700',
-    clean: 'bg-teal-100 text-teal-700',
-    lubricate: 'bg-purple-100 text-purple-700',
+    replace: 'badge-red',
+    repair: 'badge-amber',
+    inspect: 'badge-blue',
+    clean: 'badge-green',
+    lubricate: 'badge-slate',
   };
-  return map[type] || 'bg-slate-100 text-slate-700';
+  return map[type] || 'badge-slate';
 };
 
 // Component CRUD functions

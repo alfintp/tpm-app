@@ -1,165 +1,102 @@
 <template>
-  <div class="space-y-6">
-    <!-- Stats as toggle filters (Approver only) -->
-    <div v-if="isApproverUser" class="grid grid-cols-2 md:grid-cols-4 gap-4">
-      <div
-        v-for="stat in approvalStats"
-        :key="stat.id"
-        @click="$emit('update:activeFilter', activeFilter === stat.id ? 'all' : stat.id)"
-        class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 cursor-pointer transition-all hover:shadow-md active:scale-95 relative overflow-hidden group"
-        :class="[activeFilter === stat.id ? 'ring-2 ring-offset-2 ' + stat.ringColor : 'hover:border-slate-200']"
-      >
-        <div class="flex justify-between items-start">
-          <div>
-            <p class="text-xs font-bold text-slate-400 uppercase tracking-wider mb-1">{{ stat.label }}</p>
-            <p class="text-2xl font-black" :class="stat.valueColor">{{ stat.count }}</p>
-          </div>
-          <div :class="stat.bgClass" class="p-2 rounded-xl text-white">
-            <component :is="stat.icon" class="w-5 h-5" />
-          </div>
-        </div>
-        <div
-          class="absolute bottom-0 left-0 h-1 transition-all duration-300"
-          :class="[stat.bgClass, activeFilter === stat.id ? 'w-full' : 'w-0 group-hover:w-full']"
-        ></div>
+  <div class="space-y-3">
+    <!-- Ringkasan: tiap kotak juga menyaring daftar (hanya untuk approver) -->
+    <ul v-if="isApproverUser" class="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Ringkasan approval, ketuk untuk menyaring daftar">
+      <li v-for="stat in approvalStats" :key="stat.id">
+        <StatTile
+          compact
+          interactive
+          :label="stat.label"
+          :value="stat.count"
+          :icon-class="stat.bgClass"
+          :ring-class="'ring-2 ring-offset-1 ' + stat.ringColor"
+          :pressed="activeFilter === stat.id"
+          @click="$emit('update:activeFilter', activeFilter === stat.id ? 'all' : stat.id)"
+        >
+          <template #icon><component :is="stat.icon" class="size-4" /></template>
+        </StatTile>
+      </li>
+    </ul>
+
+    <!-- Filter berlabel; tiap field punya X untuk dikosongkan -->
+    <div class="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
+      <div class="sm:col-span-2">
+        <label for="ap-search" class="field-label">Cari laporan</label>
+        <SearchInput :model-value="searchQuery" input-id="ap-search" placeholder="Nama mesin atau teknisi" wrapper-class="max-w-none" @update:model-value="$emit('update:searchQuery', $event)" />
+      </div>
+      <div>
+        <label for="ap-city" class="field-label">Kota</label>
+        <ClearableField select :show="cityFilter !== 'all'" label="Hapus filter kota" @clear="$emit('update:cityFilter', 'all')">
+          <select id="ap-city" :value="cityFilter" class="field" @change="$emit('update:cityFilter', $event.target.value)">
+            <option value="all">Semua kota</option>
+            <option value="sby">Surabaya</option>
+            <option value="pasuruan">Pasuruan</option>
+          </select>
+        </ClearableField>
+      </div>
+      <div>
+        <label for="ap-month" class="field-label">Bulan</label>
+        <ClearableField select :show="!!filterMonth" label="Hapus filter bulan" @clear="$emit('update:filterMonth', '')">
+          <select id="ap-month" :value="filterMonth" class="field" @change="$emit('update:filterMonth', $event.target.value)">
+            <option value="">Semua bulan</option>
+            <option v-for="m in availableMonths" :key="m.value" :value="m.value">{{ m.label }}</option>
+          </select>
+        </ClearableField>
+      </div>
+      <div>
+        <label for="ap-sort" class="field-label">Urutkan</label>
+        <ClearableField select :show="sortOrder !== 'newest'" label="Kembalikan ke terbaru" @clear="$emit('update:sortOrder', 'newest')">
+          <select id="ap-sort" :value="sortOrder" class="field" @change="$emit('update:sortOrder', $event.target.value)">
+            <option value="newest">Terbaru</option>
+            <option value="oldest">Terlama</option>
+          </select>
+        </ClearableField>
+      </div>
+      <div v-if="isApproverUser" class="flex items-end">
+        <button type="button" class="btn w-full px-3" :class="selectMode ? 'btn-primary' : 'btn-secondary'" :aria-pressed="selectMode" @click="$emit('toggleSelectMode')">
+          <ListChecks aria-hidden="true" />
+          {{ selectMode ? 'Selesai memilih' : 'Pilih banyak' }}
+        </button>
       </div>
     </div>
+    <p class="sr-only" aria-live="polite">{{ filteredItems.length }} laporan ditampilkan</p>
 
-    <!-- Search & Filter -->
-    <div class="flex flex-col md:flex-row gap-4 items-center justify-between">
-      <SearchInput
-        :model-value="searchQuery"
-        @update:model-value="$emit('update:searchQuery', $event)"
-        placeholder="Cari mesin, teknisi..."
-      />
-      <div class="flex flex-wrap items-center justify-end gap-3">
-        <select
-          :value="cityFilter"
-          @change="$emit('update:cityFilter', $event.target.value)"
-          class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 focus:outline-none focus:ring-2 focus:ring-brand-brown/50 cursor-pointer"
-          aria-label="Filter berdasarkan kota"
-        >
-          <option value="all">Semua Kota</option>
-          <option value="sby">Surabaya</option>
-          <option value="pasuruan">Pasuruan</option>
-        </select>
-        <select
-          :value="filterMonth"
-          @change="$emit('update:filterMonth', $event.target.value)"
-          class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 focus:outline-none focus:ring-2 focus:ring-brand-brown/50 cursor-pointer"
-          aria-label="Filter berdasarkan bulan"
-        >
-          <option value="">Semua Bulan</option>
-          <option v-for="m in availableMonths" :key="m.value" :value="m.value">{{ m.label }}</option>
-        </select>
-        <select
-          :value="sortOrder"
-          @change="$emit('update:sortOrder', $event.target.value)"
-          class="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 focus:outline-none focus:ring-2 focus:ring-brand-brown/50 cursor-pointer"
-          aria-label="Urutkan laporan approval"
-        >
-          <option value="newest">Terbaru</option>
-          <option value="oldest">Terlama</option>
-        </select>
-      </div>
+    <div v-if="selectMode && selectableCount > 0" class="flex items-center gap-2 text-sm text-slate-700">
+      <button type="button" class="btn btn-secondary btn-sm px-3" @click="$emit('selectAllDecidable')">Pilih semua ({{ selectableCount }})</button>
+      <span>laporan yang bisa Anda proses</span>
     </div>
 
-    <!-- Mode Pilih (bulk approve) -->
-    <div class="flex flex-wrap items-center gap-3">
-      <button
-        @click="$emit('toggleSelectMode')"
-        class="px-3 py-2 rounded-xl border text-xs font-bold transition-all cursor-pointer"
-        :class="selectMode ? 'bg-indigo-600 border-indigo-600 text-white hover:bg-indigo-700' : 'bg-white border-slate-200 text-slate-600 hover:border-indigo-300 hover:text-indigo-600'"
-      >
-        {{ selectMode ? 'Keluar Mode Pilih' : 'Mode Pilih' }}
-      </button>
-    </div>
-
-    <!-- Main Table -->
     <DataTable
-      :columns="approvalColumns"
+      :columns="tableColumns"
       :rows="paginatedItems"
       :loading="loading"
       loading-text="Memuat data approval..."
       loading-subtext="Mengambil laporan dari server"
       empty-title="Tidak ada laporan ditemukan"
-      empty-subtext="Coba sesuaikan filter atau pencarian."
-      min-width="min-w-[900px] lg:min-w-[700px]"
-      table-class="table-auto lg:table-fixed"
+      empty-subtext="Ubah kata kunci atau hapus filter di atas."
+      min-width="min-w-[980px]"
+      mobile-cards
+      dense
       :paginate="false"
       actions-align="right"
-      actions-width="w-[16%]"
+      actions-width="w-80"
     >
-      <!-- Kolom: Mesin & Waktu -->
+      <!-- Mesin, waktu, teknisi -->
       <template #cell-machine_name="{ row }">
-        <div class="flex items-center gap-1.5 flex-wrap">
-          <p class="font-semibold text-slate-800 text-sm cursor-pointer hover:text-indigo-600 transition-colors min-w-0 whitespace-normal break-words" @click="goToMachine(row.machine_id)">{{ row.machine_name }}</p>
-          <span v-if="row.is_unscheduled" class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-100 text-amber-800 border border-amber-200 tracking-wider uppercase shrink-0">Luar Jadwal</span>
-          <span v-else-if="row.is_late" class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-100 tracking-wider uppercase shrink-0">Terlambat</span>
-          <span v-else class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100 tracking-wider uppercase shrink-0">Sesuai Jadwal</span>
-        </div>
-        <div class="flex items-center gap-1.5 mt-0.5">
-          <span v-if="row.machine_kota" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-brand-cream text-brand-brown border border-brand-cream/50 uppercase tracking-wider">
-            {{ row.machine_kota === 'sby' ? 'Surabaya' : row.machine_kota === 'pasuruan' ? 'Pasuruan' : row.machine_kota }}
-          </span>
-          <span v-if="row.machine_location" class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200 uppercase tracking-wider">
-            {{ row.machine_location }}
-          </span>
-          <p class="text-xs text-slate-400">{{ formatDateTime(row.created_at) }}</p>
-        </div>
-        <p v-if="row.duration_minutes" class="text-xs text-brand-gradation font-semibold mt-0.5">
-          Durasi: {{ formatDuration(row.duration_minutes) }}
-          <span v-if="row.start_time || row.end_time" class="text-slate-400 font-normal">({{ formatTime(row.start_time) }} - {{ formatTime(row.end_time) }})</span>
-        </p>
-        <p class="text-xs text-slate-500 mt-0.5 truncate">Teknisi: {{ row.technician_name ?? '-' }}</p>
-      </template>
-
-      <!-- Kolom: Teknisi -->
-      <template #cell-technician_name="{ row }">
-        <div class="flex items-center gap-2">
-          <div class="w-7 h-7 rounded-full bg-linear-to-tr from-brand-brown to-brand-gradation flex items-center justify-center text-white text-[10px] font-bold shrink-0">
-            {{ initials(row.technician_name) }}
+        <div class="min-w-0">
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <button type="button" class="whitespace-normal break-words text-left text-base font-semibold text-slate-900 hover:text-brand-gradation hover:underline" @click.stop="goToMachine(row.machine_id)">{{ row.machine_name }}</button>
+            <span v-if="row.is_unscheduled" class="badge badge-amber">Luar Jadwal</span>
+            <span v-else-if="row.is_late" class="badge badge-red">Terlambat</span>
           </div>
-          <span class="text-sm text-slate-700">{{ row.technician_name ?? '-' }}</span>
+          <p class="text-sm text-slate-700">{{ formatDateTime(row.created_at) }} &middot; {{ row.technician_name ?? '-' }}</p>
         </div>
       </template>
 
-      <!-- Kolom: Detail Tindakan -->
-      <template #cell-actions_summary="{ row }">
-        <div class="space-y-1.5">
-          <div class="flex items-center gap-1.5 flex-wrap">
-            <span class="text-xs font-semibold px-2 py-0.5 bg-slate-100 text-slate-700 rounded-md">{{ row.actions.length }} Tindakan</span>
-            <span v-if="getReplaceCount(row.actions) > 0" class="text-xs font-semibold px-2 py-0.5 bg-red-50 text-red-700 border border-red-100 rounded-md">
-              {{ getReplaceCount(row.actions) }} Ganti
-            </span>
-            <span v-if="getInspectCount(row.actions) > 0" class="text-xs font-semibold px-2 py-0.5 bg-blue-50 text-blue-700 border border-blue-100 rounded-md">
-              {{ getInspectCount(row.actions) }} Inspeksi
-            </span>
-          </div>
-          <button
-            @click="$emit('openDetails', row)"
-            class="text-indigo-600 hover:text-indigo-800 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer pt-0.5"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-            Lihat Laporan ({{ row.actions.length }})
-          </button>
-          <button
-            @click="$emit('openNotes', row)"
-            class="text-amber-600 hover:text-amber-800 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer pt-0.5"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
-            Lihat Catatan
-          </button>
-        </div>
-      </template>
-
-      <!-- Kolom: Status -->
+      <!-- Status -->
       <template #cell-approval_status="{ row }">
-        <div class="space-y-2">
-          <span :class="statusBadgeClass(row.approval_status)" class="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1 rounded-full">
-            <span class="w-1.5 h-1.5 rounded-full" :class="statusDotClass(row.approval_status)"></span>
-            {{ statusLabel(row.approval_status) }}
-          </span>
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 @3xl:flex-nowrap">
+          <span class="badge" :class="statusBadgeClass(row.approval_status)">{{ statusLabel(row.approval_status) }}</span>
           <ApprovalProgress
             :flow-steps="row.flow_steps || []"
             :current-step="row.current_step || 1"
@@ -169,85 +106,65 @@
             :pending-role="row.pending_role"
             :pending-role-display="row.pending_role_display"
           />
-          <p v-if="row.approval_status === 'approved' && row.approved_by" class="text-[10px] text-slate-400">oleh {{ row.approved_by }} • {{ formatDateTime(row.decided_at) }}</p>
-          <p v-if="row.approval_status === 'rejected' && row.approved_by" class="text-[10px] text-red-400">oleh {{ row.approved_by }} • {{ formatDateTime(row.decided_at) }}</p>
-          <div v-if="row.approval_notes && row.approval_status === 'rejected'" class="mt-1 bg-red-50 border border-red-100 rounded-lg px-2 py-1.5">
-            <p class="text-[10px] font-semibold text-red-600">Alasan:</p>
-            <p class="text-[10px] text-red-700 italic line-clamp-3">{{ row.approval_notes }}</p>
-          </div>
-          <p v-else-if="row.approval_notes" class="text-[10px] text-amber-600 italic line-clamp-2">{{ row.approval_notes }}</p>
         </div>
       </template>
 
-      <!-- Slot Aksi -->
+      <!-- Aksi. Di tabel: Laporan dan Catatan berupa ikon; di kartu HP: ikon + teks. -->
       <template #actions="{ row }">
-        <div v-if="selectMode" class="flex items-center justify-end">
-          <input
-            type="checkbox"
-            :checked="selectedIds.includes(row.record_id)"
-            :disabled="!canDecide(row)"
-            :title="canDecide(row) ? 'Pilih laporan' : 'Tidak bisa diproses oleh role Anda'"
-            @change="$emit('toggleSelect', row)"
-            class="w-5 h-5 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500 disabled:opacity-40 cursor-pointer disabled:cursor-not-allowed"
-          />
+        <div class="flex flex-wrap items-center gap-1.5 @3xl:justify-end">
+          <button type="button" class="btn btn-secondary btn-sm px-3 @3xl:w-9 @3xl:px-0 pointer-coarse:@3xl:w-11" title="Lihat laporan" aria-label="Lihat laporan" @click.stop="$emit('openDetails', row)">
+            <Eye aria-hidden="true" /><span class="@3xl:hidden">Laporan</span>
+          </button>
+          <button type="button" class="btn btn-secondary btn-sm px-3 @3xl:w-9 @3xl:px-0 pointer-coarse:@3xl:w-11" title="Catatan approval" aria-label="Catatan approval" @click.stop="$emit('openNotes', row)">
+            <MessageSquare aria-hidden="true" /><span class="@3xl:hidden">Catatan</span>
+          </button>
+
+          <label v-if="selectMode" class="flex min-h-9 items-center gap-2 px-1 text-sm font-medium text-slate-900 pointer-coarse:min-h-11" :class="canDecide(row) ? '' : 'opacity-60'">
+            <input type="checkbox" class="size-5 accent-brand-brown" :checked="selectedIds.includes(row.record_id)" :disabled="!canDecide(row)" @change="$emit('toggleSelect', row)" />
+            {{ canDecide(row) ? 'Pilih' : 'Tidak bisa' }}
+          </label>
+          <template v-else-if="canDecide(row)">
+            <button type="button" class="btn btn-success btn-sm w-24" @click.stop="$emit('openDecide', { item: row, decision: 'approved' })">
+              <Check aria-hidden="true" /> Setujui
+            </button>
+            <button type="button" class="btn btn-danger btn-sm w-24" @click.stop="$emit('openDecide', { item: row, decision: 'rejected' })">
+              <X aria-hidden="true" /> Tolak
+            </button>
+          </template>
+          <button
+            v-else-if="row.approval_status === 'rejected' && row.technician_id === currentUser?.id"
+            type="button"
+            class="btn btn-secondary btn-sm"
+            @click.stop="goToReport(row.machine_id)"
+          >
+            <RotateCcw aria-hidden="true" /> Cek ulang
+          </button>
         </div>
-        <div v-else-if="canDecide(row)" class="flex flex-nowrap items-center justify-end gap-1.5">
-          <Button
-            size="sm"
-            @click="$emit('openDecide', { item: row, decision: 'approved' })"
-            class="rounded-lg bg-green-500 hover:bg-green-600 text-white text-xs font-semibold h-auto py-1.5 px-3"
-          >Setujui</Button>
-          <Button
-            size="sm"
-            @click="$emit('openDecide', { item: row, decision: 'rejected' })"
-            class="rounded-lg bg-red-500 hover:bg-red-600 text-white text-xs font-semibold h-auto py-1.5 px-3"
-          >Tolak</Button>
-        </div>
-        <Button
-          v-else-if="row.approval_status === 'rejected' && row.technician_id === currentUser?.id"
-          size="sm"
-          @click="goToReport(row.machine_id)"
-          class="rounded-lg bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold h-auto py-1.5 px-3 flex items-center gap-1.5"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-          Cek Ulang
-        </Button>
       </template>
     </DataTable>
 
-    <!-- Pagination -->
     <TablePagination
       v-if="!loading"
       :model-value="currentPage"
-      @update:model-value="$emit('update:currentPage', $event)"
       :per-page="perPage"
-      @update:per-page="$emit('update:perPage', $event)"
       :total="filteredItems.length"
       :show-per-page-selector="true"
+      @update:model-value="$emit('update:currentPage', $event)"
+      @update:per-page="$emit('update:perPage', $event)"
     />
 
-    <!-- Bar bulk (melayang saat ada laporan dipilih) -->
-    <div
-      v-if="selectMode && selectedIds.length > 0"
-      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-40 flex flex-wrap items-center justify-center gap-3 bg-white border border-slate-200 text-slate-600 rounded-2xl shadow-lg px-6 py-4"
-    >
-      <span class="text-sm font-bold text-slate-800">{{ selectedIds.length }} laporan dipilih</span>
-      <div class="h-6 w-px bg-slate-200"></div>
-      <button
-        @click="$emit('clearSelection')"
-        class="text-xs font-semibold text-slate-600 hover:text-slate-800 cursor-pointer transition-colors"
-      >Kosongkan</button>
-      <div class="flex flex-wrap items-center gap-3 ml-2">
-        <button
-          @click="$emit('bulkDecide', 'rejected')"
-          class="px-4 py-2 rounded-xl bg-red-500 hover:bg-red-600 text-white text-xs font-bold cursor-pointer transition-colors"
-        >Tolak Terpilih</button>
-        <button
-          @click="$emit('bulkDecide', 'approved')"
-          class="px-4 py-2 rounded-xl bg-green-500 hover:bg-green-600 text-white text-xs font-bold cursor-pointer transition-colors"
-        >Setujui Terpilih</button>
+    <!-- Bar aksi massal: melayang di bawah; ruang kosong disisakan agar baris terakhir tidak tertutup -->
+    <template v-if="selectMode && selectedIds.length > 0">
+      <div class="h-20" aria-hidden="true"></div>
+      <div class="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-xl flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white p-2.5 shadow-lg" role="region" aria-label="Aksi untuk laporan terpilih">
+        <p class="pl-1 text-sm font-semibold text-slate-900">{{ selectedIds.length }} dipilih</p>
+        <div class="flex flex-wrap items-center gap-2">
+          <button type="button" class="btn btn-ghost px-3" @click="$emit('clearSelection')">Kosongkan</button>
+          <button type="button" class="btn btn-danger px-3" @click="$emit('bulkDecide', 'rejected')">Tolak</button>
+          <button type="button" class="btn btn-success px-3" @click="$emit('bulkDecide', 'approved')">Setujui</button>
+        </div>
       </div>
-    </div>
+    </template>
   </div>
 </template>
 
@@ -256,9 +173,10 @@ import { computed } from 'vue';
 import SearchInput from './SearchInput.vue';
 import DataTable from './DataTable.vue';
 import TablePagination from './TablePagination.vue';
-import Button from '../../views/components/ui/button/Button.vue';
 import ApprovalProgress from './ApprovalProgress.vue';
-import { CheckCircle2, XCircle, FileText, Clock } from 'lucide-vue-next';
+import StatTile from './StatTile.vue';
+import ClearableField from './ClearableField.vue';
+import { CircleCheck, CircleX, FileText, Clock, Check, X, Eye, MessageSquare, RotateCcw, ListChecks } from 'lucide-vue-next';
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
@@ -282,7 +200,6 @@ const props = defineProps({
   getReplaceCount: { type: Function, required: true },
   getInspectCount: { type: Function, required: true },
   statusBadgeClass: { type: Function, required: true },
-  statusDotClass: { type: Function, required: true },
   statusLabel: { type: Function, required: true },
   initials: { type: Function, required: true },
   goToMachine: { type: Function, required: true },
@@ -300,41 +217,15 @@ defineEmits(['update:searchQuery', 'update:activeFilter', 'update:sortOrder', 'u
 const selectableCount = computed(() => props.filteredItems.filter(props.canDecide).length);
 
 const approvalStats = computed(() => [
-  {
-    id: 'all',
-    label: 'Total Report',
-    count: props.filteredItems.length,
-    icon: FileText,
-    bgClass: 'bg-slate-500',
-    ringColor: 'ring-slate-500',
-    valueColor: 'text-slate-800',
-  },
-  {
-    id: 'pending',
-    label: 'Menunggu',
-    count: props.pendingCount,
-    icon: Clock,
-    bgClass: 'bg-amber-500',
-    ringColor: 'ring-amber-500',
-    valueColor: 'text-amber-600',
-  },
-  {
-    id: 'approved',
-    label: 'Disetujui',
-    count: props.approvedCount,
-    icon: CheckCircle2,
-    bgClass: 'bg-emerald-500',
-    ringColor: 'ring-emerald-500',
-    valueColor: 'text-emerald-600',
-  },
-  {
-    id: 'rejected',
-    label: 'Ditolak',
-    count: props.rejectedCount,
-    icon: XCircle,
-    bgClass: 'bg-red-500',
-    ringColor: 'ring-red-500',
-    valueColor: 'text-red-600',
-  },
+  { id: 'all', label: 'Semua', count: props.filteredItems.length, icon: FileText, bgClass: 'bg-slate-700', ringColor: 'ring-slate-700' },
+  { id: 'pending', label: props.isApproverUser ? 'Menunggu Anda' : 'Menunggu', count: props.pendingCount, icon: Clock, bgClass: 'bg-amber-700', ringColor: 'ring-amber-700' },
+  { id: 'approved', label: 'Disetujui', count: props.approvedCount, icon: CircleCheck, bgClass: 'bg-emerald-700', ringColor: 'ring-emerald-700' },
+  { id: 'rejected', label: 'Ditolak', count: props.rejectedCount, icon: CircleX, bgClass: 'bg-red-700', ringColor: 'ring-red-700' },
 ]);
+
+// Kolom tabel: Mesin menyerap sisa lebar, kolom lain lebar tetap (tidak ada kolom melebar kosong).
+const tableColumns = [
+  { key: 'machine_name', label: 'Mesin', width: 'w-64', cellClass: 'align-middle whitespace-normal' },
+  { key: 'approval_status', label: 'Status', cellClass: 'whitespace-nowrap @3xl:whitespace-nowrap', cardFull: true, cardNoLabel: true },
+];
 </script>

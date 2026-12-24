@@ -1,31 +1,32 @@
 <template>
-  <!-- Skeleton -->
-  <div v-if="loading" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-    <div v-for="i in 4" :key="i" class="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm animate-pulse">
-      <div class="h-4 bg-slate-200 rounded w-1/2 mb-6"></div>
-      <div class="flex justify-center mb-6"><div class="w-32 h-32 rounded-full border-8 border-slate-100"></div></div>
-    </div>
+  <!-- Loading -->
+  <div v-if="loading" class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]" role="status" aria-live="polite">
+    <span class="sr-only">Memuat daftar mesin</span>
+    <div v-for="i in 6" :key="i" class="panel h-52 animate-pulse bg-slate-100"></div>
   </div>
 
   <!-- Empty -->
-  <div v-else-if="machines.length === 0" class="text-center py-12 text-slate-400 bg-white rounded-2xl border border-slate-100">
-    <svg class="w-12 h-12 mx-auto mb-3 text-slate-200" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9.172 16.172a4 4 0 015.656 0M9 10h.01M15 10h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-    <p class="font-medium text-slate-500">Tidak ada mesin ditemukan</p>
+  <div v-else-if="machines.length === 0" class="rounded-lg border border-dashed border-slate-300 px-4 py-12 text-center">
+    <SearchX class="mx-auto size-8 text-slate-500" aria-hidden="true" />
+    <p class="mt-3 text-base font-semibold text-slate-900">Tidak ada mesin yang cocok</p>
+    <p class="mt-1 text-sm text-slate-600">Ubah kata kunci, kota, atau lokasi untuk melihat mesin lain.</p>
   </div>
 
   <!-- Cards -->
-  <div v-else class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-6">
-    <DashboardMachineCard
-      v-for="machine in paginatedMachines"
-      :key="machine.id"
-      :machine="machine"
-      @click="(m) => router.visit(`/machine/${m.id}`)"
-    />
-  </div>
+  <ul v-else class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]">
+    <li v-for="machine in paginatedMachines" :key="machine.id" class="min-w-0">
+      <DashboardMachineCard
+        :machine="machine"
+        class="h-full"
+        @click="(m) => router.visit(`/machine/${m.id}`)"
+      />
+    </li>
+  </ul>
 
   <!-- Pagination -->
   <TablePagination
     v-if="!loading && machines.length > 0"
+    class="-mx-4 -mb-4 mt-4 rounded-b-lg md:-mx-5 md:-mb-5"
     :model-value="page"
     @update:model-value="$emit('update:page', $event)"
     :total="machines.length"
@@ -39,6 +40,7 @@
 <script setup>
 import { computed } from 'vue';
 import { router } from '@inertiajs/vue3';
+import { SearchX } from 'lucide-vue-next';
 import DashboardMachineCard from './DashboardMachineCard.vue';
 import TablePagination from './TablePagination.vue';
 

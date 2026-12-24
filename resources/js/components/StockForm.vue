@@ -1,108 +1,56 @@
 <template>
-  <div class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/40" @click.self="$emit('close')">
-    <div class="bg-white rounded-2xl shadow-xl w-full max-w-md max-h-[90vh] overflow-y-auto">
-      <div class="p-5 border-b border-slate-100">
-        <h3 class="text-lg font-bold text-slate-800">{{ stock ? 'Edit Stok' : 'Tambah Stok' }}</h3>
+  <ModalShell
+    as-form
+    :title="stock ? 'Edit Stok' : 'Tambah Stok'"
+    @close="$emit('close')"
+    @submit="save"
+  >
+    <div class="space-y-4">
+      <FormField id="stk-code" label="Kode stok" required :error="errors.code" v-slot="f">
+        <input :id="f.id" v-model="form.code" type="text" placeholder="STK-001" class="field" :class="f.invalid ? 'border-red-700' : ''" :aria-describedby="f.describedby" :aria-invalid="f.invalid" autocomplete="off" @input="clear('code')" />
+      </FormField>
+
+      <FormField id="stk-category" label="Kategori">
+        <input id="stk-category" v-model="form.category" type="text" placeholder="Mechanical, Electrical, ..." class="field" autocomplete="off" />
+      </FormField>
+
+      <FormField id="stk-name" label="Nama item" required :error="errors.name" v-slot="f">
+        <input :id="f.id" v-model="form.name" type="text" placeholder="Nama suku cadang" class="field" :class="f.invalid ? 'border-red-700' : ''" :aria-describedby="f.describedby" :aria-invalid="f.invalid" autocomplete="off" @input="clear('name')" />
+      </FormField>
+
+      <div class="grid grid-cols-2 gap-3">
+        <FormField id="stk-qty" label="Quantity" required :error="errors.quantity" v-slot="f">
+          <input :id="f.id" v-model.number="form.quantity" type="number" inputmode="numeric" min="0" class="field" :class="f.invalid ? 'border-red-700' : ''" :aria-describedby="f.describedby" :aria-invalid="f.invalid" />
+        </FormField>
+        <FormField id="stk-unit" label="Satuan">
+          <input id="stk-unit" v-model="form.unit" type="text" placeholder="pcs, set, meter" class="field" autocomplete="off" />
+        </FormField>
       </div>
 
-      <div class="p-5 space-y-4">
-        <div>
-          <label class="text-xs font-bold text-slate-600 mb-1 block">Kode Stok <span class="text-red-500">*</span></label>
-          <input
-            v-model="form.code"
-            type="text"
-            placeholder="STK-001"
-            class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-brown"
-          />
-        </div>
+      <FormField id="stk-limit" label="Batas bawah (limit qty)" hint="Peringatan restock muncul saat quantity sama dengan atau di bawah batas ini." :error="errors.limit_qty" v-slot="f">
+        <input :id="f.id" v-model.number="form.limit_qty" type="number" inputmode="numeric" min="0" class="field" :class="f.invalid ? 'border-red-700' : ''" :aria-describedby="f.describedby" :aria-invalid="f.invalid" />
+      </FormField>
 
-        <div>
-          <label class="text-xs font-bold text-slate-600 mb-1 block">Kategori</label>
-          <input
-            v-model="form.category"
-            type="text"
-            placeholder="Mechanical, Electrical, ..."
-            class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-brown"
-          />
-        </div>
-
-        <div>
-          <label class="text-xs font-bold text-slate-600 mb-1 block">Nama Item <span class="text-red-500">*</span></label>
-          <input
-            v-model="form.name"
-            type="text"
-            placeholder="Nama suku cadang"
-            class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-brown"
-          />
-        </div>
-
-        <div class="grid grid-cols-2 gap-3">
-          <div>
-            <label class="text-xs font-bold text-slate-600 mb-1 block">Quantity <span class="text-red-500">*</span></label>
-            <input
-              v-model.number="form.quantity"
-              type="number"
-              min="0"
-              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-brown"
-            />
-          </div>
-          <div>
-            <label class="text-xs font-bold text-slate-600 mb-1 block">Satuan</label>
-            <input
-              v-model="form.unit"
-              type="text"
-              placeholder="pcs, set, meter"
-              class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-brown"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label class="text-xs font-bold text-slate-600 mb-1 block">Limit Qty (Batas Bawah)</label>
-          <input
-            v-model.number="form.limit_qty"
-            type="number"
-            min="0"
-            class="w-full rounded-xl border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-brand-brown"
-          />
-          <p class="text-[10px] text-slate-400 mt-1">Peringatan restock muncul saat quantity <= limit qty</p>
-        </div>
-
-        <div v-if="stock" class="flex items-center gap-2">
-          <label class="flex items-center gap-2 cursor-pointer">
-            <input
-              v-model="form.is_active"
-              type="checkbox"
-              class="rounded border-slate-300 text-brand-gradation focus:ring-brand-brown cursor-pointer"
-            />
-            <span class="text-xs text-slate-700 font-medium">Aktif</span>
-          </label>
-        </div>
-      </div>
-
-      <div class="p-5 border-t border-slate-100 flex justify-end gap-2">
-        <button
-          @click="$emit('close')"
-          class="px-4 py-2 rounded-xl border border-slate-200 text-sm font-bold text-slate-600 hover:bg-slate-50 cursor-pointer transition-colors"
-        >
-          Batal
-        </button>
-        <button
-          @click="save"
-          :disabled="saving"
-          class="px-4 py-2 rounded-xl bg-brand-gradation text-white text-sm font-bold hover:shadow-md cursor-pointer transition-all disabled:opacity-50"
-        >
-          {{ saving ? 'Menyimpan...' : 'Simpan' }}
-        </button>
-      </div>
+      <label v-if="stock" class="flex min-h-11 items-center gap-3 text-sm text-slate-800">
+        <input v-model="form.is_active" type="checkbox" class="size-5 accent-brand-brown" />
+        Aktif
+      </label>
     </div>
-  </div>
+
+    <template #footer>
+      <button type="button" class="btn btn-secondary" @click="$emit('close')">Batal</button>
+      <button type="submit" class="btn btn-primary" :disabled="saving">{{ saving ? 'Menyimpan...' : 'Simpan' }}</button>
+    </template>
+  </ModalShell>
 </template>
 
 <script setup>
 import { ref } from 'vue';
 import axios from 'axios';
 import { showAlert } from '../composables/useAlert.js';
+import ModalShell from './ModalShell.vue';
+import FormField from './FormField.vue';
+import { useFormErrors } from '../composables/useFormErrors.js';
 
 const props = defineProps({
   stock: { type: Object, default: null },
@@ -121,12 +69,13 @@ const form = ref({
 });
 
 const saving = ref(false);
+const { errors, clear, setFromResponse } = useFormErrors();
 
 const save = async () => {
-  if (!form.value.code || !form.value.name) {
-    showAlert('warning', 'Data Belum Lengkap', 'Kode dan nama stok wajib diisi.');
-    return;
-  }
+  clear();
+  if (!form.value.code) errors.code = 'Kode stok wajib diisi.';
+  if (!form.value.name) errors.name = 'Nama item wajib diisi.';
+  if (errors.code || errors.name) return;
   saving.value = true;
   try {
     if (props.stock) {
@@ -137,7 +86,7 @@ const save = async () => {
       emit('saved', res.data);
     }
   } catch (e) {
-    showAlert('error', 'Gagal Menyimpan', e.response?.data?.message ?? 'Gagal menyimpan stok.');
+    if (!setFromResponse(e)) showAlert('error', 'Gagal Menyimpan', e.response?.data?.message ?? 'Gagal menyimpan stok.');
   } finally {
     saving.value = false;
   }

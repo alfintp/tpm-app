@@ -1,91 +1,87 @@
 <template>
-  <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-    <div class="flex flex-col lg:flex-row lg:flex-nowrap divide-y lg:divide-y-0 lg:divide-x divide-slate-100">
+  <section class="panel" aria-label="Kondisi mesin">
+    <div class="grid divide-y divide-slate-200 lg:divide-x lg:divide-y-0" :class="categoryConditionStats.length === 0 ? 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.3fr)]'">
 
-      <!-- Left: Overall Donut -->
-      <div class="flex items-center gap-4 p-6 w-full lg:w-auto lg:min-w-[240px]">
+      <!-- Kondisi keseluruhan -->
+      <div class="flex items-center gap-3 p-3">
         <div class="relative shrink-0">
-          <svg class="w-24 h-24" viewBox="0 0 100 100" style="transform: rotate(-90deg)">
-            <circle class="text-slate-100 stroke-current" stroke-width="10" cx="50" cy="50" r="42" fill="transparent"/>
-            <circle :class="getColorTheme(machine.condition_pct).textClass" class="stroke-current transition-all duration-1000 ease-out" stroke-width="10" stroke-linecap="round" cx="50" cy="50" r="42" fill="transparent"
-              :stroke-dasharray="264" :stroke-dashoffset="264 - (machine.condition_pct / 100) * 264"/>
+          <svg class="size-20" viewBox="0 0 100 100" style="transform: rotate(-90deg)" aria-hidden="true">
+            <circle class="stroke-slate-200" stroke-width="10" cx="50" cy="50" r="42" fill="transparent" />
+            <circle
+              :class="getColorTheme(machine.condition_pct).textClass"
+              class="stroke-current"
+              stroke-width="10" stroke-linecap="round" cx="50" cy="50" r="42" fill="transparent"
+              :stroke-dasharray="264" :stroke-dashoffset="264 - ((machine.condition_pct ?? 0) / 100) * 264"
+            />
           </svg>
-          <div class="absolute inset-0 flex flex-col items-center justify-center">
-            <span :class="getColorTheme(machine.condition_pct).textClass" class="text-xl font-bold leading-none">{{ machine.condition_pct }}%</span>
-            <span class="text-[9px] text-slate-400 font-medium mt-0.5">overall</span>
+          <div class="absolute inset-0 flex items-center justify-center">
+            <span :class="getColorTheme(machine.condition_pct).textClass" class="text-lg font-bold leading-none">{{ machine.condition_pct ?? '-' }}%</span>
           </div>
         </div>
-        <div>
-          <p class="text-xs text-slate-400 font-medium">Kondisi Mesin</p>
-          <h3 :class="getColorTheme(machine.condition_pct).textClass" class="text-xl font-bold mt-0.5">{{ getConditionLabel(machine.condition_pct) }}</h3>
-          <p class="text-xs text-slate-400 mt-1">{{ machine.components?.length ?? 0 }} komponen</p>
-          <p class="text-xs text-slate-500 mt-1.5 flex items-center gap-1">
-            <svg class="w-3.5 h-3.5 text-slate-400 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
-            <span v-if="machine.pic_mesin" class="font-semibold text-slate-700">{{ machine.pic_mesin.full_name }}</span>
-            <span v-else class="text-slate-400 italic">Belum ada PIC</span>
+        <div class="min-w-0">
+          <p class="text-sm text-slate-700">Kondisi mesin</p>
+          <p :class="getColorTheme(machine.condition_pct).textClass" class="text-lg font-bold leading-tight">{{ getConditionLabel(machine.condition_pct) }}</p>
+          <p class="mt-1 text-sm text-slate-700">{{ machine.components?.length ?? 0 }} komponen</p>
+          <p class="mt-1 flex items-center gap-1.5 text-sm text-slate-700">
+            <User class="size-4 shrink-0 text-slate-600" aria-hidden="true" />
+            <span v-if="machine.pic_mesin" class="font-semibold text-slate-900">{{ machine.pic_mesin.full_name }}</span>
+            <span v-else class="italic text-slate-600">Belum ada PIC</span>
           </p>
         </div>
       </div>
 
-      <!-- Center: Per-Category Breakdown -->
-      <div v-if="categoryConditionStats.length > 0" class="flex flex-col justify-center px-5 py-4">
-        <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-2">Kategori</p>
-        <div class="flex flex-col gap-2">
-          <div
-            v-for="cat in categoryConditionStats" :key="cat.name"
-            class="flex items-center gap-1.5 px-3 py-1.5 rounded-full border text-xs font-semibold"
-            :class="getColorTheme(cat.avg).chipClass"
-          >
-            <span class="capitalize">{{ cat.name }}</span>
-            <span class="opacity-60 text-[10px]">·</span>
-            <span :class="getColorTheme(cat.avg).textClass">{{ cat.avg }}%</span>
-          </div>
-        </div>
+      <!-- Rata-rata per kategori -->
+      <div v-if="categoryConditionStats.length > 0" class="p-3">
+        <h3 class="mb-1.5 text-sm font-semibold text-slate-900">Kondisi per kategori</h3>
+        <ul class="space-y-2">
+          <li v-for="cat in categoryConditionStats" :key="cat.name">
+            <div class="flex items-baseline justify-between gap-2 text-sm">
+              <span class="min-w-0 truncate font-medium capitalize text-slate-800">{{ cat.name }}</span>
+              <span class="shrink-0 font-bold" :class="getColorTheme(cat.avg).textClass">{{ cat.avg }}%</span>
+            </div>
+            <div class="mt-1 h-2 overflow-hidden rounded-full bg-slate-200" role="presentation">
+              <div class="h-full rounded-full" :class="getColorTheme(cat.avg).barClass" :style="{ width: cat.avg + '%' }"></div>
+            </div>
+          </li>
+        </ul>
       </div>
 
-      <!-- Right: Coverage Stats -->
-      <div v-if="coverageStatsByPeriod && coverageStatsByPeriod.length" class="flex-1 min-w-[180px] p-5 flex flex-col">
-        <p class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-2.5">Progres Laporan Bulan Ini</p>
-        <div class="flex flex-wrap gap-2">
+      <!-- Progres laporan bulan ini -->
+      <div v-if="coverageStatsByPeriod && coverageStatsByPeriod.length" class="p-3">
+        <h3 class="mb-1.5 text-sm font-semibold text-slate-900">Progres laporan bulan ini</h3>
+        <div class="grid gap-2 sm:grid-cols-2">
           <template v-for="(periodStats, periodIdx) in coverageStatsByPeriod" :key="periodIdx">
-            <div
-              v-if="periodStats.length > 0"
-              class="rounded-lg border shadow-sm overflow-hidden min-w-[120px]"
-              :class="getPeriodCardClass(periodIdx)"
-            >
-              <div class="px-2.5 py-1.5 border-b border-slate-100/50">
-                <div class="flex items-center gap-1">
-                  <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"
-                    :class="getPeriodScheduleIconClass(periodIdx)"
-                  ><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-                  <span class="text-xs font-bold" :class="getPeriodScheduleTextClass(periodIdx)">
-                    {{ getPeriodScheduleDate(periodIdx) }}
-                  </span>
-                  <span v-if="getPeriodScheduleDaysLabel(periodIdx)" class="text-[9px] font-bold ml-auto" :class="getPeriodScheduleDaysClass(periodIdx)">
-                    {{ getPeriodScheduleDaysLabel(periodIdx) }}
-                  </span>
-                </div>
+            <div v-if="periodStats.length > 0" class="rounded-lg border" :class="getPeriodCardClass(periodIdx)">
+              <div class="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 border-b border-slate-200/70 px-2.5 py-1.5">
+                <span class="text-sm font-semibold text-slate-900">{{ getPeriodCardLabel(periodIdx) }}</span>
+                <span class="badge" :class="getPeriodScheduleBadgeClass(periodIdx)">{{ getPeriodScheduleLabel(periodIdx) }}</span>
+                <p class="flex w-full flex-wrap items-center gap-x-1.5 text-sm" :class="getPeriodScheduleTextClass(periodIdx)">
+                  <CalendarDays class="size-4 shrink-0" :class="getPeriodScheduleIconClass(periodIdx)" aria-hidden="true" />
+                  <span class="font-medium">{{ getPeriodScheduleDate(periodIdx) }}</span>
+                  <span v-if="getPeriodScheduleDaysLabel(periodIdx)" :class="getPeriodScheduleDaysClass(periodIdx)">{{ getPeriodScheduleDaysLabel(periodIdx) }}</span>
+                </p>
               </div>
-              <div class="px-2.5 py-1.5 space-y-0.5">
-                <div
-                  v-for="stat in periodStats"
-                  :key="stat.role"
-                  class="flex items-center justify-between text-[11px] font-semibold"
-                >
-                  <span class="font-medium opacity-80">{{ stat.bucket === 'berat' ? 'Berat' : 'Ringan' }}</span>
-                  <span class="font-bold tracking-wide" :class="coverageStatBadgeClass(stat)">{{ stat.checked }}/{{ stat.total }}</span>
-                </div>
-              </div>
+              <ul class="space-y-0.5 px-2.5 py-1.5">
+                <li v-for="stat in periodStats" :key="stat.role" class="flex items-center justify-between gap-2 text-sm">
+                  <span class="text-slate-800">{{ stat.bucket === 'berat' ? 'Berat' : 'Ringan' }}</span>
+                  <span class="flex items-center gap-1.5 font-semibold" :class="coverageStatBadgeClass(stat)">
+                    <svg class="size-4 shrink-0" :class="coverageStatIconClass(stat)" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" :d="coverageStatIcon(stat)" /></svg>
+                    {{ stat.checked }}/{{ stat.total }}
+                    <span class="font-normal">{{ coverageStatLabel(stat) }}</span>
+                  </span>
+                </li>
+              </ul>
             </div>
           </template>
         </div>
       </div>
-
     </div>
-  </div>
+  </section>
 </template>
 
 <script setup>
+import { User, CalendarDays } from 'lucide-vue-next';
+
 defineProps({
   machine: { type: Object, default: null },
   categoryConditionStats: { type: Array, default: () => [] },

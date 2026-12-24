@@ -12,7 +12,7 @@
 
 
 
-    <link rel="icon" type="image/png" href="/images/cookie-32.png">
+    <link rel="icon" type="image/png" href="/images/logo-lsi-mark-64.png">
 
     @vite(['resources/css/app.css', 'resources/js/app.js'])
 

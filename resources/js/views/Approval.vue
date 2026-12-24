@@ -1,169 +1,133 @@
-﻿<template>
-  <div class="w-full max-w-5xl mx-auto space-y-6">
+<template>
+  <div class="space-y-4">
     <!-- Header -->
     <PageHeader
-    title="Approval Laporan"
-      :subtitle="isApproverUser ? 'Review dan approve laporan maintenance dari teknisi' : 'Status laporan maintenance yang sudah kamu kirimkan'"
+      title="Approval Laporan"
     />
 
-    <!-- Tabs -->
-    <div class="border-b border-slate-200">
-      <nav class="flex gap-6 -mb-px">
-        <button
-          @click="currentTab = 'list'"
-          :class="currentTab === 'list' ? 'border-indigo-600 text-indigo-600 font-bold' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'"
-          class="pb-3 border-b-2 text-sm font-semibold transition-all cursor-pointer bg-transparent border-0"
-        >
-          Approval Laporan
-        </button>
-        <button
-          v-if="myUnlockRequests.length > 0"
-          @click="currentTab = 'my-unlock'"
-          :class="currentTab === 'my-unlock' ? 'border-indigo-600 text-indigo-600 font-bold' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'"
-          class="pb-3 border-b-2 text-sm font-semibold transition-all cursor-pointer bg-transparent border-0"
-        >
-          Pengajuan Buka Kunci
-          <span v-if="myPendingUnlockCount > 0" class="ml-2 px-1.5 py-0.5 bg-amber-500 text-white text-[10px] rounded-full">{{ myPendingUnlockCount }}</span>
-        </button>
-        <button
-          v-if="canApproveUnlock"
-          @click="currentTab = 'unlock'"
-          :class="currentTab === 'unlock' ? 'border-indigo-600 text-indigo-600 font-bold' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'"
-          class="pb-3 border-b-2 text-sm font-semibold transition-all cursor-pointer bg-transparent border-0"
-        >
-          Approval Kunci Mesin
-          <span v-if="pendingUnlockCount > 0" class="ml-2 px-1.5 py-0.5 bg-red-500 text-white text-[10px] rounded-full">{{ pendingUnlockCount }}</span>
-        </button>
-        <button
-          v-if="isAdmin"
-          @click="currentTab = 'flow'"
-          :class="currentTab === 'flow' ? 'border-indigo-600 text-indigo-600 font-bold' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'"
-          class="pb-3 border-b-2 text-sm font-semibold transition-all cursor-pointer bg-transparent border-0"
-        >
-          Alur Approval
-        </button>
-        <button
-          v-if="isAdmin"
-          @click="currentTab = 'roles'"
-          :class="currentTab === 'roles' ? 'border-indigo-600 text-indigo-600 font-bold' : 'border-transparent text-slate-500 hover:text-slate-700 hover:border-slate-300'"
-          class="pb-3 border-b-2 text-sm font-semibold transition-all cursor-pointer bg-transparent border-0"
-        >
-          Kelola Role
-        </button>
-      </nav>
-    </div>
+    <section class="panel" aria-label="Approval laporan dan pengaturan">
+      <div class="border-b border-slate-200 px-3 py-3 md:px-4">
+        <SegmentTabs v-model="currentTab" :tabs="tabs" label="Bagian halaman approval" :panel-id="panelId" />
+      </div>
 
-    <ApprovalFlowPanel
-      v-if="currentTab === 'flow'"
-      v-model:active-reporter-role="activeReporterRole"
-      :flow-edit-mode="flowEditMode"
-      :reporter-roles="reporterRoles"
-      :approvable-roles="approvableRoles"
-      :flow-steps-for-reporter="getFlowStepsForReporter(activeReporterRole)"
-      :active-reporter-display-name="activeReporterDisplayName"
-      :is-flow-config-valid="isFlowConfigValid"
-      :saving-flow-config="savingFlowConfig"
-      :has-custom-flow="hasCustomFlow(activeReporterRole)"
-      :is-default="activeReporterRole === 'default'"
-      @edit="flowEditMode = true"
-      @cancel="cancelFlowEdit"
-      @save="saveFlowConfig"
-      @add-step="addStepForReporter(activeReporterRole)"
-      @remove-step="(idx) => removeStepForReporter(activeReporterRole, idx)"
-      @initialize-default="initializeWithDefaultSteps(activeReporterRole)"
-      @customize="customizeFlow(activeReporterRole)"
-      @reset-to-default="resetToDefault(activeReporterRole)"
-      @update-step-role="({ index, value }) => getFlowStepsForReporter(activeReporterRole)[index].role = value"
-    />
+      <div
+        :id="panelId"
+        role="tabpanel"
+        :aria-labelledby="`${panelId}-tab-${currentTab}`"
+        class="p-3"
+      >
+        <ApprovalFlowPanel
+          v-if="currentTab === 'flow'"
+          v-model:active-reporter-role="activeReporterRole"
+          :flow-edit-mode="flowEditMode"
+          :reporter-roles="reporterRoles"
+          :approvable-roles="approvableRoles"
+          :flow-steps-for-reporter="getFlowStepsForReporter(activeReporterRole)"
+          :active-reporter-display-name="activeReporterDisplayName"
+          :is-flow-config-valid="isFlowConfigValid"
+          :saving-flow-config="savingFlowConfig"
+          :has-custom-flow="hasCustomFlow(activeReporterRole)"
+          :is-default="activeReporterRole === 'default'"
+          @edit="flowEditMode = true"
+          @cancel="cancelFlowEdit"
+          @save="saveFlowConfig"
+          @add-step="addStepForReporter(activeReporterRole)"
+          @remove-step="(idx) => removeStepForReporter(activeReporterRole, idx)"
+          @initialize-default="initializeWithDefaultSteps(activeReporterRole)"
+          @customize="customizeFlow(activeReporterRole)"
+          @reset-to-default="resetToDefault(activeReporterRole)"
+          @update-step-role="({ index, value }) => getFlowStepsForReporter(activeReporterRole)[index].role = value"
+        />
 
-    <ApprovalRolesPanel
-      v-else-if="currentTab === 'roles'"
-      v-model:new-role="newRole"
-      :role-edit-mode="roleEditMode"
-      :local-roles="localRoles"
-      :difficulty-options="difficultyOptions"
-      :role-config-loading="roleConfigLoading"
-      :is-new-role-valid="isNewRoleValid"
-      :is-role-names-valid="isRoleNamesValid"
-      :is-core-system-role="isCoreSystemRole"
-      :is-system-role="isSystemRole"
-      @edit="roleEditMode = true"
-      @cancel="cancelRoleEdit"
-      @save="saveAllRoles"
-      @add-role="addNewRole"
-      @delete-role="confirmDeleteRole"
-      @toggle-difficulty="({ role, diffValue }) => toggleDifficulty(role, diffValue)"
-      @update-role-name="({ role, value }) => role.name = value"
-      @update-role-display-name="({ role, value }) => role.display_name = value"
-      @toggle-can-approve="({ role, value }) => role.can_approve = value"
-      @toggle-can-report="({ role, value }) => role.can_report = value"
-      @toggle-can-approve-unlock="({ role, value }) => role.can_approve_unlock = value"
-      @toggle-data-permissions="({ role, value }) => role.data_permissions = value"
-    />
+        <ApprovalRolesPanel
+          v-else-if="currentTab === 'roles'"
+          v-model:new-role="newRole"
+          :role-edit-mode="roleEditMode"
+          :local-roles="localRoles"
+          :difficulty-options="difficultyOptions"
+          :role-config-loading="roleConfigLoading"
+          :is-new-role-valid="isNewRoleValid"
+          :is-role-names-valid="isRoleNamesValid"
+          :is-core-system-role="isCoreSystemRole"
+          :is-system-role="isSystemRole"
+          @edit="roleEditMode = true"
+          @cancel="cancelRoleEdit"
+          @save="saveAllRoles"
+          @add-role="addNewRole"
+          @delete-role="confirmDeleteRole"
+          @toggle-difficulty="({ role, diffValue }) => toggleDifficulty(role, diffValue)"
+          @update-role-name="({ role, value }) => role.name = value"
+          @update-role-display-name="({ role, value }) => role.display_name = value"
+          @toggle-can-approve="({ role, value }) => role.can_approve = value"
+          @toggle-can-report="({ role, value }) => role.can_report = value"
+          @toggle-can-approve-unlock="({ role, value }) => role.can_approve_unlock = value"
+          @toggle-data-permissions="({ role, value }) => role.data_permissions = value"
+        />
 
-    <ApprovalUnlockPanel
-      v-else-if="currentTab === 'unlock'"
-      v-model:current-page="unlockCurrentPage"
-      v-model:per-page="unlockPerPage"
-      :items="unlockRequests"
-      :loading="loadingUnlock"
-      :format-date-time="formatDateTime"
-      @refresh="loadUnlockRequests"
-      @go-to-machine="goToMachine"
-    />
+        <ApprovalUnlockPanel
+          v-else-if="currentTab === 'unlock'"
+          v-model:current-page="unlockCurrentPage"
+          v-model:per-page="unlockPerPage"
+          :items="unlockRequests"
+          :loading="loadingUnlock"
+          :format-date-time="formatDateTime"
+          @refresh="loadUnlockRequests"
+          @go-to-machine="goToMachine"
+        />
 
-    <MyUnlockRequestsPanel
-      v-else-if="currentTab === 'my-unlock'"
-      :items="myUnlockRequests"
-      :loading="loadingMyUnlock"
-      :format-date-time="formatDateTime"
-      @refresh="loadMyUnlockRequests"
-      @go-to-machine="goToMachine"
-    />
+        <MyUnlockRequestsPanel
+          v-else-if="currentTab === 'my-unlock'"
+          :items="myUnlockRequests"
+          :loading="loadingMyUnlock"
+          :format-date-time="formatDateTime"
+          @refresh="loadMyUnlockRequests"
+          @go-to-machine="goToMachine"
+        />
 
-    <ApprovalListPanel
-      v-else
-      v-model:search-query="searchQuery"
-      v-model:active-filter="activeFilter"
-      v-model:sort-order="sortOrder"
-      v-model:current-page="currentPage"
-      v-model:per-page="perPage"
-      v-model:filter-month="filterMonth"
-      v-model:city-filter="cityFilter"
-      :items="items"
-      :loading="loading"
-      :is-approver-user="isApproverUser"
-      :current-user="currentUser"
-      :available-months="availableMonths"
-      :filtered-items="filteredItems"
-      :paginated-items="paginatedItems"
-      :can-decide="canDecide"
-      :format-date-time="formatDateTime"
-      :format-duration="formatDuration"
-      :format-time="formatTime"
-      :get-replace-count="getReplaceCount"
-      :get-inspect-count="getInspectCount"
-      :status-badge-class="statusBadgeClass"
-      :status-dot-class="statusDotClass"
-      :status-label="statusLabel"
-      :initials="initials"
-      :go-to-machine="goToMachine"
-      :go-to-report="goToReport"
-      :approval-columns="approvalColumns"
-      :pending-count="pendingCount"
-      :approved-count="approvedCount"
-      :rejected-count="rejectedCount"
-      @open-details="openDetails"
-      @open-notes="openNotes"
-      @open-decide="({ item, decision }) => openDecide(item, decision)"
-      :select-mode="bulkSelectMode"
-      :selected-ids="selectedRecordIds"
-      @toggle-select-mode="toggleBulkSelectMode"
-      @toggle-select="toggleBulkSelect"
-      @select-all-decidable="selectAllDecidable"
-      @clear-selection="clearBulkSelection"
-      @bulk-decide="openBulkDecide"
-    />
+        <ApprovalListPanel
+          v-else
+          v-model:search-query="searchQuery"
+          v-model:active-filter="activeFilter"
+          v-model:sort-order="sortOrder"
+          v-model:current-page="currentPage"
+          v-model:per-page="perPage"
+          v-model:filter-month="filterMonth"
+          v-model:city-filter="cityFilter"
+          :items="items"
+          :loading="loading"
+          :is-approver-user="isApproverUser"
+          :current-user="currentUser"
+          :available-months="availableMonths"
+          :filtered-items="filteredItems"
+          :paginated-items="paginatedItems"
+          :can-decide="canDecide"
+          :format-date-time="formatDateTime"
+          :format-duration="formatDuration"
+          :format-time="formatTime"
+          :get-replace-count="getReplaceCount"
+          :get-inspect-count="getInspectCount"
+          :status-badge-class="statusBadgeClass"
+              :status-label="statusLabel"
+          :initials="initials"
+          :go-to-machine="goToMachine"
+          :go-to-report="goToReport"
+          :approval-columns="approvalColumns"
+          :pending-count="pendingCount"
+          :approved-count="approvedCount"
+          :rejected-count="rejectedCount"
+          @open-details="openDetails"
+          @open-notes="openNotes"
+          @open-decide="({ item, decision }) => openDecide(item, decision)"
+          :select-mode="bulkSelectMode"
+          :selected-ids="selectedRecordIds"
+          @toggle-select-mode="toggleBulkSelectMode"
+          @toggle-select="toggleBulkSelect"
+          @select-all-decidable="selectAllDecidable"
+          @clear-selection="clearBulkSelection"
+          @bulk-decide="openBulkDecide"
+        />
+      </div>
+    </section>
   </div>
 
   <!-- Decide Modal -->
@@ -212,7 +176,8 @@ import axios from 'axios';
 import { router } from '@inertiajs/vue3';
 import { useAuth } from '../composables/useAuth.js';
 import PageHeader from '../components/PageHeader.vue';
-import Button from '../../views/components/ui/button/Button.vue';
+import SegmentTabs from '../components/SegmentTabs.vue';
+import { ClipboardCheck, Unlock, Lock, GitBranch, Users } from 'lucide-vue-next';
 import ApprovalDecideModal from '../components/ApprovalDecideModal.vue';
 import ApprovalDetailModal from '../components/ApprovalDetailModal.vue';
 import ApprovalBulkDecideModal from '../components/ApprovalBulkDecideModal.vue';
@@ -241,7 +206,8 @@ const unlockPerPage = ref(5);
 const filterMonth = ref(''); // '' = all months, 'YYYY-MM' = specific month
 const cityFilter = ref('all'); // 'all', 'sby', 'pasuruan'
 
-const currentTab = ref('list'); // 'list', 'flow', or 'roles'
+const currentTab = ref('list'); // 'list', 'my-unlock', 'unlock', 'flow', 'roles'
+const panelId = 'approval-view';
 const activeReporterRole = ref('default');
 const localFlowSteps = ref([]);
 const savingFlowConfig = ref(false);
@@ -406,7 +372,7 @@ const isApproverUser = computed(() => {
   return role === 'admin' || approvingRoleNames.value.includes(role);
 });
 
-// Base filter: city + month + search (without status tab filter) — used for stat counts
+// Base filter: city + month + search (without status tab filter), used for stat counts
 const baseFilteredItems = computed(() => {
   let list = items.value;
   if (cityFilter.value !== 'all') {
@@ -439,6 +405,18 @@ const myPendingItems = computed(() => {
 const pendingCount  = computed(() => myPendingItems.value.length);
 const approvedCount = computed(() => baseFilteredItems.value.filter(i => i.approval_status === 'approved').length);
 const rejectedCount = computed(() => baseFilteredItems.value.filter(i => i.approval_status === 'rejected').length);
+
+// Tab yang tampil bergantung pada hak akses. Angka merah/kuning = pengajuan yang menunggu.
+const tabs = computed(() => {
+  const list = [{ key: 'list', label: 'Laporan', icon: ClipboardCheck, badge: isApproverUser.value ? pendingCount.value : 0, badgeTone: 'amber' }];
+  if (myUnlockRequests.value.length > 0) list.push({ key: 'my-unlock', label: 'Pengajuan Saya', icon: Unlock, badge: myPendingUnlockCount.value, badgeTone: 'amber' });
+  if (canApproveUnlock.value) list.push({ key: 'unlock', label: 'Approval Kunci', icon: Lock, badge: pendingUnlockCount.value, badgeTone: 'red' });
+  if (isAdmin.value) {
+    list.push({ key: 'flow', label: 'Alur Approval', icon: GitBranch });
+    list.push({ key: 'roles', label: 'Kelola Role', icon: Users });
+  }
+  return list;
+});
 
 const detailCanDecide = computed(() => canDecide(detailModal.value.item));
 
@@ -840,14 +818,9 @@ const initials = (name) => {
 const statusLabel = (s) => ({ pending: 'Menunggu', approved: 'Disetujui', rejected: 'Ditolak' }[s] ?? s);
 
 const statusBadgeClass = (s) => ({
-  pending:  'bg-amber-100 text-amber-700',
-  approved: 'bg-green-100 text-green-700',
-  rejected: 'bg-red-100 text-red-700',
-}[s] ?? 'bg-slate-100 text-slate-600');
+  pending:  'badge-amber',
+  approved: 'badge-green',
+  rejected: 'badge-red',
+}[s] ?? 'badge-slate');
 
-const statusDotClass = (s) => ({
-  pending:  'bg-amber-500',
-  approved: 'bg-green-500',
-  rejected: 'bg-red-500',
-}[s] ?? 'bg-slate-400');
 </script>

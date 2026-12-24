@@ -1,72 +1,64 @@
 <template>
-  <div class="fixed inset-0 z-50 flex items-center justify-center">
-    <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" @click="$emit('close')"></div>
-    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md relative z-10">
-      <div class="px-8 py-6 border-b border-slate-100 flex justify-between items-center">
-        <h3 class="text-xl font-semibold text-slate-800">Edit Mesin</h3>
-        <button @click="$emit('close')" class="text-slate-400 hover:text-slate-600 p-2 rounded-full hover:bg-slate-100 cursor-pointer">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
+  <ModalShell title="Edit Mesin" as-form size="md" @close="$emit('close')" @submit="submit">
+    <div class="grid gap-3 sm:grid-cols-2">
+      <div>
+        <label for="med-kode" class="field-label">Kode mesin</label>
+        <input id="med-kode" :value="form.kode" type="text" readonly class="field cursor-not-allowed bg-slate-100 font-mono text-slate-700" placeholder="-" aria-describedby="med-kode-hint" />
+        <p id="med-kode-hint" class="field-hint">Tidak dapat diubah setelah dibuat.</p>
       </div>
-      <div class="p-8 space-y-5 max-h-[70vh] overflow-y-auto">
-        <div class="space-y-1.5">
-          <label class="text-sm font-medium text-slate-700">Kode Mesin</label>
-          <input type="text" :value="form.kode" readonly class="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-slate-400 font-mono cursor-not-allowed select-none" placeholder="-">
-          <p class="text-xs text-slate-400">Kode mesin tidak dapat diubah setelah dibuat.</p>
-        </div>
-        <div class="space-y-1.5">
-          <label class="text-sm font-medium text-slate-700">Nama Mesin *</label>
-          <input type="text" v-model="form.name" required class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-700" placeholder="e.g. Mixer Rice Crunch">
-        </div>
-        <div class="space-y-1.5">
-          <label class="text-sm font-medium text-slate-700">Deskripsi</label>
-          <textarea v-model="form.description" rows="2" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-700 resize-none" placeholder="Deskripsi singkat mesin..."></textarea>
-        </div>
-        <div class="grid grid-cols-2 gap-4">
-          <div class="space-y-1.5">
-            <label class="text-sm font-medium text-slate-700">Kota *</label>
-            <select v-model="form.kota" required class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-700 cursor-pointer">
-              <option value="pasuruan">Pasuruan</option>
-              <option value="sby">Surabaya</option>
-            </select>
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-sm font-medium text-slate-700">Lokasi / Area</label>
-            <input type="text" v-model="form.location" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-700" placeholder="e.g. Line 1">
-          </div>
-        </div>
-        <div class="space-y-1.5">
-          <label class="text-sm font-medium text-slate-700">PIC Mesin</label>
-          <select v-model="form.pic_mesin_id" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-700 cursor-pointer">
-            <option value="">Pilih PIC</option>
-            <option v-for="user in users" :key="user.id" :value="user.id">{{ user.full_name }} ({{ user.role }})</option>
-          </select>
-        </div>
-        <div class="space-y-1.5">
-          <label class="text-sm font-medium text-slate-700">Frekuensi Maintenance</label>
-          <select v-model="frequencyOption" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-700 cursor-pointer">
-            <option value="">Tidak ada jadwal</option>
-            <option v-for="opt in frequencyOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
-          </select>
-          <p v-if="frequencyOption" class="text-xs text-slate-400">Interval: setiap {{ form.maintenance_duration }} hari. Tanggal pasti maintenance akan ditentukan otomatis oleh sistem secara merata setiap bulan.</p>
-          <p v-else class="text-xs text-slate-400">Jadwal maintenance akan dihapus jika dikosongkan.</p>
-        </div>
+      <div>
+        <label for="med-kota" class="field-label">Kota <span class="text-red-700" aria-hidden="true">*</span></label>
+        <select id="med-kota" v-model="form.kota" required class="field">
+          <option value="pasuruan">Pasuruan</option>
+          <option value="sby">Surabaya</option>
+        </select>
       </div>
-      <div class="px-8 pb-8 flex justify-end gap-3">
-        <button @click="$emit('close')" class="px-5 py-2.5 rounded-xl font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer">Batal</button>
-        <button @click="submit" :disabled="saving" class="px-5 py-2.5 rounded-xl font-medium text-white bg-indigo-600 hover:bg-indigo-700 transition-colors shadow-sm cursor-pointer disabled:opacity-70 flex items-center gap-2">
-          <svg v-if="saving" class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-          Simpan Perubahan
-        </button>
+      <div class="sm:col-span-2">
+        <label for="med-name" class="field-label">Nama mesin <span class="text-red-700" aria-hidden="true">*</span></label>
+        <input id="med-name" v-model="form.name" type="text" required class="field" placeholder="Mixer Rice Crunch" autocomplete="off" />
+      </div>
+      <div class="sm:col-span-2">
+        <label for="med-desc" class="field-label">Deskripsi</label>
+        <textarea id="med-desc" v-model="form.description" rows="2" class="field resize-none py-2" placeholder="Deskripsi singkat mesin"></textarea>
+      </div>
+      <div>
+        <label for="med-loc" class="field-label">Lokasi / area</label>
+        <input id="med-loc" v-model="form.location" type="text" class="field" placeholder="Line 1" autocomplete="off" />
+      </div>
+      <div>
+        <label for="med-pic" class="field-label">PIC mesin</label>
+        <select id="med-pic" v-model="form.pic_mesin_id" class="field">
+          <option value="">Pilih PIC</option>
+          <option v-for="user in users" :key="user.id" :value="user.id">{{ user.full_name }} ({{ user.role }})</option>
+        </select>
+      </div>
+      <div class="sm:col-span-2">
+        <label for="med-freq" class="field-label">Frekuensi maintenance</label>
+        <select id="med-freq" v-model="frequencyOption" class="field">
+          <option value="">Tidak ada jadwal</option>
+          <option v-for="opt in frequencyOptions" :key="opt.value" :value="opt.value">{{ opt.label }}</option>
+        </select>
+        <p v-if="frequencyOption" class="field-hint">Interval setiap {{ form.maintenance_duration }} hari. Tanggal pasti ditentukan otomatis oleh sistem, merata setiap bulan.</p>
+        <p v-else class="field-hint">Jadwal maintenance akan dihapus jika dikosongkan.</p>
       </div>
     </div>
-  </div>
+
+    <template #footer>
+      <button type="button" class="btn btn-secondary" @click="$emit('close')">Batal</button>
+      <button type="submit" class="btn btn-primary" :disabled="saving">
+        <Spinner v-if="saving" class="size-4" />
+        Simpan Perubahan
+      </button>
+    </template>
+  </ModalShell>
 </template>
 
 <script setup>
 import { ref, watch, onMounted } from 'vue';
 import axios from 'axios';
 import { showAlert } from '../composables/useAlert.js';
+import ModalShell from './ModalShell.vue';
+import Spinner from '../../views/components/ui/spinner/Spinner.vue';
 
 const props = defineProps({
   machine: { type: Object, required: true },

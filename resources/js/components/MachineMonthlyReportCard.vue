@@ -1,41 +1,39 @@
 <template>
-  <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-    <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
-          <svg class="w-5 h-5 text-brand-brown" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+  <section class="panel" aria-labelledby="mmr-title">
+    <div class="flex flex-col gap-3 border-b border-slate-200 p-3 sm:flex-row sm:items-end sm:justify-between">
+      <div class="min-w-0">
+        <h2 id="mmr-title" class="flex items-center gap-2 text-base font-bold text-slate-900">
+          <CalendarDays class="size-5 shrink-0 text-brand-brown" aria-hidden="true" />
           Laporan Bulan {{ selectedMonthLabel }}
-        </h3>
-        <p class="text-xs text-slate-500 mt-0.5">Ringkasan laporan maintenance untuk mesin ini.</p>
+        </h2>
+        <p class="text-sm text-slate-700">Ketuk kotak untuk menyaring daftar laporan.</p>
       </div>
-      <div class="flex items-center gap-2">
-        <label class="text-xs font-semibold text-slate-500">Pilih Bulan</label>
-        <select
-          v-model="selectedMonth"
-          class="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-brown cursor-pointer min-w-[160px]"
-        >
-          <option v-for="m in monthOptions" :key="m.value" :value="m.value">{{ m.label }}</option>
-        </select>
+      <div class="w-full sm:w-56">
+        <label for="mmr-month" class="field-label mb-1">Bulan</label>
+        <ClearableField select :show="selectedMonth !== currentMonth" label="Kembali ke bulan ini" @clear="selectedMonth = currentMonth">
+          <select id="mmr-month" v-model="selectedMonth" class="field">
+            <option v-for="m in monthOptions" :key="m.value" :value="m.value">{{ m.label }}</option>
+          </select>
+        </ClearableField>
       </div>
     </div>
 
-    <div class="p-5 border-b border-slate-100 bg-slate-50/50">
-      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
+    <ul class="grid grid-cols-2 gap-2 border-b border-slate-200 p-3 sm:grid-cols-4 lg:grid-cols-8" aria-label="Ringkasan laporan bulan ini">
+      <li v-for="box in statBoxes" :key="box.key">
         <button
-          v-for="box in statBoxes"
-          :key="box.key"
+          type="button"
+          class="relative flex min-h-16 w-full flex-col items-start rounded-lg border p-2.5 text-left transition-colors hover:brightness-95"
+          :class="[box.tone.box, statFilter === box.key && box.key !== 'replacements' ? box.tone.active : '']"
+          :aria-pressed="box.key === 'replacements' ? undefined : statFilter === box.key"
           @click="openStat(box.key)"
-          class="bg-white rounded-xl border p-3 text-center shadow-sm cursor-pointer select-none transition-all hover:shadow-md active:scale-[0.98] focus:outline-none focus:ring-2 focus:ring-offset-1"
-          :class="[
-            box.ringClass,
-            statFilter === box.key && box.key !== 'replacements' ? 'ring-2 ring-offset-0 scale-[1.02] shadow-md' : ''
-          ]"
         >
-          <p class="text-[10px] font-bold uppercase tracking-wider h-8 flex items-center justify-center text-center leading-tight px-1" :class="box.labelClass">{{ box.label }}</p>
-          <p class="text-lg font-bold mt-1" :class="box.valueClass">{{ box.value }}</p>
+          <span class="pr-4 text-sm font-medium leading-tight" :class="box.tone.label">{{ box.label }}</span>
+          <span class="mt-0.5 text-xl font-bold leading-none" :class="box.tone.value">{{ box.value }}</span>
+          <Check v-if="statFilter === box.key && box.key !== 'replacements'" class="absolute right-2 top-2 size-4" :class="box.tone.label" aria-hidden="true" />
+          <ChevronRight v-else-if="box.key === 'replacements'" class="absolute right-2 top-2 size-4" :class="box.tone.label" aria-hidden="true" />
         </button>
-      </div>
-    </div>
+      </li>
+    </ul>
 
     <ReportStatModal
       :show="statModal.show"
@@ -46,23 +44,23 @@
       @close="statModal.show = false"
     />
 
-    <div class="p-0">
-      <div v-if="statFilter !== 'total'" class="px-5 py-2 bg-slate-50 border-b border-slate-100 flex items-center justify-between">
-        <p class="text-xs text-slate-500">Filter aktif: <span class="font-bold text-slate-700">{{ activeFilterLabel }}</span></p>
-        <button @click="statFilter = 'total'" class="text-xs text-indigo-600 hover:text-indigo-800 font-semibold cursor-pointer">Reset filter</button>
-      </div>
-      <div v-if="filteredRecords.length === 0" class="text-center py-10 text-slate-400 text-sm bg-slate-50/30">
-        Tidak ada laporan untuk bulan ini.
-      </div>
-      <MachineHistoryTab v-else :records="paginatedRecords" :format-date-time="formatDateTime" />
-      <TablePagination
-        v-if="filteredRecords.length > perPage"
-        v-model="currentPage"
-        :total="filteredRecords.length"
-        :per-page="perPage"
-      />
+    <div v-if="statFilter !== 'total'" class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5">
+      <p class="text-sm text-slate-700">Filter aktif: <span class="font-bold text-slate-900">{{ activeFilterLabel }}</span> ({{ filteredRecords.length }} laporan)</p>
+      <button type="button" class="btn btn-ghost px-3 underline" @click="statFilter = 'total'">Hapus filter</button>
     </div>
-  </div>
+
+    <div v-if="filteredRecords.length === 0" class="px-4 py-10 text-center text-sm text-slate-600">
+      <p class="font-semibold text-slate-800">Tidak ada laporan.</p>
+      <p class="mt-1">Belum ada laporan maintenance untuk bulan ini{{ statFilter !== 'total' ? ' dengan filter tersebut' : '' }}.</p>
+    </div>
+    <MachineHistoryTab v-else :records="paginatedRecords" :format-date-time="formatDateTime" />
+    <TablePagination
+      v-if="filteredRecords.length > perPage"
+      v-model="currentPage"
+      :total="filteredRecords.length"
+      :per-page="perPage"
+    />
+  </section>
 </template>
 
 <script setup>
@@ -70,6 +68,8 @@ import { ref, computed, watch } from 'vue';
 import MachineHistoryTab from './MachineHistoryTab.vue';
 import TablePagination from './TablePagination.vue';
 import ReportStatModal from './ReportStatModal.vue';
+import ClearableField from './ClearableField.vue';
+import { CalendarDays, Check, ChevronRight } from 'lucide-vue-next';
 
 const props = defineProps({
   records: { type: Array, default: () => [] },
@@ -165,15 +165,26 @@ const replacementItems = computed(() => {
   return items.sort((a, b) => new Date(b.date) - new Date(a.date));
 });
 
+// Warna 800 untuk teks di atas latar 50; kotak aktif ditandai cincin dan ikon centang, bukan hanya warna.
+const tones = {
+  slate:   { box: 'border-slate-300 bg-slate-50',     label: 'text-slate-700',   value: 'text-slate-900',   active: 'ring-2 ring-slate-600 ring-offset-1' },
+  emerald: { box: 'border-emerald-200 bg-emerald-50', label: 'text-emerald-800', value: 'text-emerald-900', active: 'ring-2 ring-emerald-600 ring-offset-1' },
+  amber:   { box: 'border-amber-200 bg-amber-50',     label: 'text-amber-800',   value: 'text-amber-900',   active: 'ring-2 ring-amber-600 ring-offset-1' },
+  red:     { box: 'border-red-200 bg-red-50',         label: 'text-red-800',     value: 'text-red-900',     active: 'ring-2 ring-red-600 ring-offset-1' },
+  rose:    { box: 'border-rose-200 bg-rose-50',       label: 'text-rose-800',    value: 'text-rose-900',    active: 'ring-2 ring-rose-600 ring-offset-1' },
+  indigo:  { box: 'border-indigo-200 bg-indigo-50',   label: 'text-indigo-800',  value: 'text-indigo-900',  active: 'ring-2 ring-indigo-600 ring-offset-1' },
+  orange:  { box: 'border-orange-200 bg-orange-50',   label: 'text-orange-800',  value: 'text-orange-900',  active: 'ring-2 ring-orange-600 ring-offset-1' },
+};
+
 const statBoxes = computed(() => [
-  { key: 'total', label: 'Total', value: stats.value.total, labelClass: 'text-slate-400', valueClass: 'text-slate-800', ringClass: 'border-slate-100 hover:border-slate-200 focus:ring-slate-200' },
-  { key: 'approved', label: 'Disetujui', value: stats.value.approved, labelClass: 'text-green-600', valueClass: 'text-green-700', ringClass: 'border-green-100 hover:border-green-200 focus:ring-green-200' },
-  { key: 'pending', label: 'Menunggu', value: stats.value.pending, labelClass: 'text-amber-600', valueClass: 'text-amber-700', ringClass: 'border-amber-100 hover:border-amber-200 focus:ring-amber-200' },
-  { key: 'rejected', label: 'Ditolak', value: stats.value.rejected, labelClass: 'text-red-600', valueClass: 'text-red-700', ringClass: 'border-red-100 hover:border-red-200 focus:ring-red-200' },
-  { key: 'onTime', label: 'Tepat Waktu', value: stats.value.onTime, labelClass: 'text-emerald-600', valueClass: 'text-emerald-700', ringClass: 'border-emerald-100 hover:border-emerald-200 focus:ring-emerald-200' },
-  { key: 'late', label: 'Terlambat', value: stats.value.late, labelClass: 'text-rose-600', valueClass: 'text-rose-700', ringClass: 'border-rose-100 hover:border-rose-200 focus:ring-rose-200' },
-  { key: 'unscheduled', label: 'Luar Jadwal', value: stats.value.unscheduled, labelClass: 'text-indigo-600', valueClass: 'text-indigo-700', ringClass: 'border-indigo-100 hover:border-indigo-200 focus:ring-indigo-200' },
-  { key: 'replacements', label: 'Ganti Komponen', value: stats.value.replacements, labelClass: 'text-orange-600', valueClass: 'text-orange-700', ringClass: 'border-orange-100 hover:border-orange-200 focus:ring-orange-200' },
+  { key: 'total', label: 'Total', value: stats.value.total, tone: tones.slate },
+  { key: 'approved', label: 'Disetujui', value: stats.value.approved, tone: tones.emerald },
+  { key: 'pending', label: 'Menunggu', value: stats.value.pending, tone: tones.amber },
+  { key: 'rejected', label: 'Ditolak', value: stats.value.rejected, tone: tones.red },
+  { key: 'onTime', label: 'Tepat Waktu', value: stats.value.onTime, tone: tones.emerald },
+  { key: 'late', label: 'Terlambat', value: stats.value.late, tone: tones.rose },
+  { key: 'unscheduled', label: 'Luar Jadwal', value: stats.value.unscheduled, tone: tones.indigo },
+  { key: 'replacements', label: 'Ganti Komponen', value: stats.value.replacements, tone: tones.orange },
 ]);
 
 const recordToModal = (record, statusOverride) => ({

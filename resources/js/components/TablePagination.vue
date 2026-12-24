@@ -1,11 +1,11 @@
 <template>
-  <div v-if="total > 0" class="flex flex-col gap-3 px-6 py-4 border-t border-slate-100 sm:flex-row sm:items-center sm:justify-between">
-    <div class="flex items-center gap-3">
-      <p class="text-xs text-slate-400">
-        Menampilkan {{ (modelValue - 1) * perPage + 1 }}–{{ Math.min(modelValue * perPage, total) }} dari {{ total }} data
+  <div v-if="total > 0" class="flex flex-col gap-3 border-t border-slate-200 bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
+      <p class="text-sm text-slate-700">
+        Menampilkan <span class="font-semibold">{{ (modelValue - 1) * perPage + 1 }}–{{ Math.min(modelValue * perPage, total) }}</span> dari <span class="font-semibold">{{ total }}</span> data
       </p>
-      <label v-if="showPerPageSelector" class="flex items-center gap-2 text-xs font-semibold text-slate-500">
-        Baris
+      <label v-if="showPerPageSelector" class="flex items-center gap-2 text-sm text-slate-700">
+        Baris per halaman
         <input
           :value="perPage"
           :list="perPageListId"
@@ -14,62 +14,37 @@
           type="number"
           min="1"
           inputmode="numeric"
-          class="w-16 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 focus:outline-none focus:ring-2 focus:ring-brand-brown/50"
-          aria-label="Jumlah baris per halaman"
+          class="field w-20 text-center"
         >
         <datalist :id="perPageListId">
           <option v-for="option in perPageOptions" :key="option" :value="option" />
         </datalist>
       </label>
     </div>
-    <div v-if="totalPages > 1" class="flex items-center gap-1">
-      <Button
-        variant="outline" size="sm"
-        :disabled="modelValue === 1"
-        @click="$emit('update:modelValue', 1)"
-        class="h-8 w-8 p-0 rounded-lg border-slate-200 text-slate-500 hover:border-brand-brown disabled:opacity-40"
-      >«</Button>
-      <Button
-        variant="outline" size="sm"
-        :disabled="modelValue === 1"
-        @click="$emit('update:modelValue', modelValue - 1)"
-        class="h-8 w-8 p-0 rounded-lg border-slate-200 text-slate-500 hover:border-brand-brown disabled:opacity-40"
-      >‹</Button>
+
+    <nav v-if="totalPages > 1" class="flex flex-wrap items-center gap-1" aria-label="Halaman data">
+      <button type="button" class="btn btn-secondary btn-icon" :disabled="modelValue === 1" @click="$emit('update:modelValue', 1)" aria-label="Halaman pertama" title="Halaman pertama">«</button>
+      <button type="button" class="btn btn-secondary btn-icon" :disabled="modelValue === 1" @click="$emit('update:modelValue', modelValue - 1)" aria-label="Halaman sebelumnya" title="Halaman sebelumnya">‹</button>
 
       <template v-for="page in visiblePages" :key="page">
-        <span v-if="page === '...'" class="px-2 text-slate-400 text-sm">…</span>
-        <Button
+        <span v-if="page === '...'" class="px-1 text-slate-600" aria-hidden="true">…</span>
+        <button
           v-else
-          variant="outline" size="sm"
+          type="button"
           @click="$emit('update:modelValue', page)"
-          :class="[
-            'h-8 w-8 p-0 rounded-lg text-sm font-semibold transition-all',
-            modelValue === page
-              ? 'bg-linear-to-tr from-brand-brown to-brand-gradation text-brand-cream border-transparent shadow-sm'
-              : 'border-slate-200 text-slate-600 hover:border-brand-brown'
-          ]"
-        >{{ page }}</Button>
+          :aria-current="modelValue === page ? 'page' : undefined"
+          :class="['btn btn-icon', modelValue === page ? 'btn-primary' : 'btn-secondary']"
+        >{{ page }}</button>
       </template>
 
-      <Button
-        variant="outline" size="sm"
-        :disabled="modelValue === totalPages"
-        @click="$emit('update:modelValue', modelValue + 1)"
-        class="h-8 w-8 p-0 rounded-lg border-slate-200 text-slate-500 hover:border-brand-brown disabled:opacity-40"
-      >›</Button>
-      <Button
-        variant="outline" size="sm"
-        :disabled="modelValue === totalPages"
-        @click="$emit('update:modelValue', totalPages)"
-        class="h-8 w-8 p-0 rounded-lg border-slate-200 text-slate-500 hover:border-brand-brown disabled:opacity-40"
-      >»</Button>
-    </div>
+      <button type="button" class="btn btn-secondary btn-icon" :disabled="modelValue === totalPages" @click="$emit('update:modelValue', modelValue + 1)" aria-label="Halaman berikutnya" title="Halaman berikutnya">›</button>
+      <button type="button" class="btn btn-secondary btn-icon" :disabled="modelValue === totalPages" @click="$emit('update:modelValue', totalPages)" aria-label="Halaman terakhir" title="Halaman terakhir">»</button>
+    </nav>
   </div>
 </template>
 
 <script setup>
 import { computed } from 'vue';
-import Button from '../../views/components/ui/button/Button.vue';
 
 const props = defineProps({
   modelValue: { type: Number, required: true },

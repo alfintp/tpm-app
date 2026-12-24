@@ -1,11 +1,15 @@
 <template>
-  <div class="space-y-6">
-    <SearchInput
-      :model-value="searchQuery"
-      @update:model-value="$emit('update:searchQuery', $event)"
-      placeholder="Cari nama, email, role..."
-      wrapper-class="max-w-sm"
-    />
+  <div class="space-y-4">
+    <div class="panel p-4">
+      <label for="user-search" class="field-label">Cari user</label>
+      <SearchInput
+        input-id="user-search"
+        :model-value="searchQuery"
+        @update:model-value="$emit('update:searchQuery', $event)"
+        placeholder="Nama, email, role..."
+        wrapper-class="md:max-w-md"
+      />
+    </div>
 
     <DataTable
       :columns="userColumns"
@@ -14,35 +18,41 @@
       loading-text="Memuat daftar user..."
       loading-subtext="Mengambil data dari server"
       empty-title="Tidak Ada User"
-      empty-subtext="Belum ada user terdaftar di dalam sistem."
-      min-width="min-w-[900px] lg:min-w-[700px]"
-      table-class="table-auto lg:table-fixed"
-      :paginate="false"
+      empty-subtext="Belum ada user terdaftar di dalam sistem, atau tidak ada yang cocok dengan pencarian."
+      min-width="min-w-[760px]"
+      table-class="table-auto"
+      mobile-cards
+      :paginate="true"
+      :current-page="currentPage"
+      :total-rows="filteredUsers.length"
+      :per-page="perPage"
+      :show-per-page-selector="true"
+      :per-page-options="[10, 15, 20, 30, 50]"
+      @update:current-page="$emit('update:currentPage', $event)"
+      @update:per-page="$emit('update:perPage', $event)"
       actions-align="right"
-      actions-width="w-[14%]"
+      actions-width="w-44"
     >
       <!-- Kolom: User (avatar + nama) -->
       <template #cell-full_name="{ row }">
         <div class="flex items-center gap-3">
-          <div class="h-10 w-10 rounded-full bg-linear-to-tr from-brand-brown to-brand-gradation text-brand-cream flex items-center justify-center font-bold text-sm shadow-inner uppercase shrink-0">
+          <div class="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-brown text-sm font-bold uppercase text-brand-cream" aria-hidden="true">
             {{ getInitials(row.full_name) }}
           </div>
-          <div>
-            <div class="text-sm font-bold text-brand-brown">
-              {{ row.full_name }}
-              <span v-if="row.id === currentUser?.id" class="ml-1.5 text-xs bg-slate-200 text-slate-700 font-bold px-2 py-0.5 rounded">Anda</span>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-1.5 text-sm font-semibold text-brand-brown">
+              <span class="break-words">{{ row.full_name }}</span>
+              <span v-if="row.id === currentUser?.id" class="badge badge-slate">Anda</span>
             </div>
-            <div class="text-xs text-slate-400 font-medium">Terdaftar {{ formatDate(row.created_at) }}</div>
-            <div v-if="isAdmin" class="text-xs text-slate-500 truncate">{{ row.email }}</div>
+            <div class="text-xs text-slate-600">Terdaftar {{ formatDate(row.created_at) }}</div>
+            <div v-if="isAdmin" class="break-all text-xs text-slate-700">{{ row.email }}</div>
           </div>
         </div>
       </template>
 
       <!-- Kolom: Role badge -->
       <template #cell-role="{ row }">
-        <span :class="getRoleClass(row.role)" class="inline-flex items-center text-xs font-black px-3 py-1 rounded-full uppercase">
-          {{ getRoleName(row.role) }}
-        </span>
+        <span :class="getRoleClass(row.role)" class="badge">{{ getRoleName(row.role) }}</span>
       </template>
 
       <!-- Kolom: Ubah Role (Admin only) -->
@@ -51,7 +61,8 @@
           :value="row.role"
           @change="handleRoleChange(row, $event.target.value)"
           :disabled="updatingId === row.id"
-          class="w-full bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-700 px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-brand-brown focus:border-brand-brown disabled:opacity-50 cursor-pointer"
+          :aria-label="`Role untuk ${row.full_name}`"
+          class="field"
         >
           <option v-for="role in activeRoles" :key="role.name" :value="role.name">
             {{ role.display_name }}
@@ -66,78 +77,51 @@
           :value="row.city"
           @change="handleCityChange(row, $event.target.value)"
           :disabled="updatingCityId === row.id"
-          class="bg-white border border-slate-300 rounded-lg text-xs font-bold text-slate-700 px-3 py-1.5 focus:outline-none focus:ring-1 focus:ring-brand-brown focus:border-brand-brown disabled:opacity-50 cursor-pointer"
+          :aria-label="`Kota untuk ${row.full_name}`"
+          class="field"
         >
           <option value="pasuruan">Pasuruan</option>
           <option value="sby">Surabaya</option>
           <option value="both">Keduanya</option>
         </select>
-        <span v-else class="text-xs font-bold text-slate-600">{{ getCityName(row.city) }}</span>
+        <span v-else class="text-sm font-medium text-slate-800">{{ getCityName(row.city) }}</span>
       </template>
 
       <!-- Kolom: Mesin PIC (Admin & Manager) -->
       <template #cell-machines_pic="{ row }">
-        <Button
-          variant="outline"
-          size="sm"
-          @click="$emit('openMachinesModal', row)"
-          class="text-emerald-600 border-emerald-200 bg-emerald-50 hover:bg-emerald-100 hover:text-emerald-800 rounded-lg text-xs font-bold gap-1.5 h-auto py-1.5"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
+        <button type="button" class="btn btn-secondary" @click="$emit('openMachinesModal', row)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z"/></svg>
           Lihat Mesin
-        </Button>
+        </button>
       </template>
 
-      <!-- Slot Actions: Edit, Password, Hapus (Admin only) -->
+      <!-- Aksi: Edit, Password, Hapus (Admin only) -->
       <template v-if="isAdmin" #actions="{ row }">
-        <div class="flex flex-nowrap items-center justify-end gap-1.5">
-          <Button
-            variant="outline" size="sm"
-            @click="$emit('openEditModal', row)"
-            title="Ubah Nama & Email"
-            class="h-8 w-8 p-0 text-amber-600 border-amber-200 bg-amber-50 hover:bg-amber-100 hover:text-amber-800 rounded-lg"
-          >
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
-          </Button>
-          <Button
-            variant="outline" size="sm"
-            @click="$emit('openPasswordModal', row)"
-            title="Ubah Password"
-            class="h-8 w-8 p-0 text-indigo-600 border-indigo-200 bg-indigo-50 hover:bg-indigo-100 hover:text-indigo-800 rounded-lg"
-          >
-            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
-          </Button>
-          <Button
-            variant="outline" size="sm"
-            @click="$emit('deleteUser', row)"
+        <div class="flex flex-wrap items-center gap-2 @3xl:flex-nowrap @3xl:justify-end @3xl:gap-1">
+          <RowAction label="Ubah Nama & Email" @click="$emit('openEditModal', row)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>
+          </RowAction>
+          <RowAction label="Ubah Password" @click="$emit('openPasswordModal', row)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z"/></svg>
+          </RowAction>
+          <RowAction
+            :label="deletingId === row.id ? 'Menghapus...' : 'Hapus'"
+            tone="danger"
             :disabled="row.id === currentUser?.id || deletingId === row.id"
-            class="h-8 px-2.5 text-red-500 border-red-200 bg-red-50 hover:bg-red-100 hover:text-red-700 rounded-lg text-xs font-bold disabled:opacity-30"
+            @click="$emit('deleteUser', row)"
           >
-            <span v-if="deletingId === row.id">...</span>
-            <span v-else>Hapus</span>
-          </Button>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-6a1 1 0 00-1 1v3M4 7h16"/></svg>
+          </RowAction>
         </div>
       </template>
     </DataTable>
-
-    <TablePagination
-      v-if="!loading"
-      :model-value="currentPage"
-      @update:model-value="$emit('update:currentPage', $event)"
-      :total="filteredUsers.length"
-      :per-page="perPage"
-      :show-per-page-selector="true"
-      :per-page-options="[10, 15, 20, 30, 50]"
-      @update:per-page="$emit('update:perPage', $event)"
-    />
   </div>
 </template>
 
 <script setup>
 import SearchInput from './SearchInput.vue';
 import DataTable from './DataTable.vue';
-import TablePagination from './TablePagination.vue';
-import Button from '../../views/components/ui/button/Button.vue';
+import RowAction from './RowAction.vue';
 
 defineProps({
   searchQuery: { type: String, default: '' },

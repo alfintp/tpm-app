@@ -44,10 +44,15 @@
   --color-card: var(--card);
   --color-foreground: var(--foreground);
   --color-background: var(--background);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  /* Skala radius ERP: chip 4px, kontrol 6px, panel/kartu/modal 8px.
+     xl s/d 3xl sengaja disamakan ke 8px agar kelas lama (rounded-2xl, rounded-3xl)
+     ikut mengecil tanpa perlu menyentuh tiap halaman. */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 8px;
+  --radius-xl: 8px;
+  --radius-2xl: 8px;
+  --radius-3xl: 8px;
 }
 
 :root {
@@ -126,4 +131,126 @@
   body {
     @apply bg-background text-foreground;
   }
+
+  /* Kursor: semua kontrol aktif berupa pointer, yang nonaktif not-allowed. */
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]),
+  summary,
+  select:not(:disabled),
+  label[for],
+  input[type="checkbox"]:not(:disabled),
+  input[type="radio"]:not(:disabled) {
+    cursor: pointer;
+  }
+  button:disabled,
+  select:disabled,
+  input:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Fokus keyboard yang selalu terlihat (sienna 5.6:1 di atas putih). */
+  :focus-visible {
+    outline: 2px solid var(--color-brand-gradation);
+    outline-offset: 2px;
+  }
+
+  .scrollbar-hide {
+    scrollbar-width: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      scroll-behavior: auto !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/* ------------------------------------------------------------------
+   Komponen bersama (tombol, field, panel, badge).
+   Tinggi kontrol: 40px dengan mouse, 44px untuk layar sentuh (HP/tablet).
+   ------------------------------------------------------------------ */
+@layer components {
+  .btn {
+    @apply inline-flex min-h-10 items-center justify-center gap-2 whitespace-nowrap rounded-md border border-transparent px-4 text-sm font-semibold transition-colors select-none pointer-coarse:min-h-11;
+  }
+  .btn svg {
+    @apply size-4 shrink-0 pointer-coarse:size-5;
+  }
+  .btn:disabled {
+    @apply pointer-events-none opacity-50;
+  }
+  .btn-primary {
+    @apply bg-brand-brown text-white hover:bg-[#2e1f15] active:bg-[#241810];
+  }
+  .btn-secondary {
+    @apply border-slate-300 bg-white text-slate-800 hover:border-slate-400 hover:bg-slate-50 active:bg-slate-100;
+  }
+  .btn-danger {
+    @apply bg-red-700 text-white hover:bg-red-800 active:bg-red-900;
+  }
+  .btn-success {
+    @apply bg-emerald-700 text-white hover:bg-emerald-800 active:bg-emerald-900;
+  }
+  .btn-ghost {
+    @apply text-slate-700 hover:bg-slate-100 active:bg-slate-200;
+  }
+  /* Tombol ikon saja: wajib diberi aria-label atau title pada elemennya. */
+  .btn-icon {
+    @apply size-10 min-h-0 px-0 pointer-coarse:size-11;
+  }
+  /* Varian ringkas untuk kartu padat. Di layar sentuh tetap 44 px. */
+  .btn-sm {
+    @apply min-h-9 px-3 pointer-coarse:min-h-11;
+  }
+  .btn-icon-sm {
+    @apply size-9 min-h-0 px-0 pointer-coarse:size-11;
+  }
+  .btn-icon-danger {
+    @apply text-slate-600 hover:bg-red-50 hover:text-red-700;
+  }
+
+  .field {
+    @apply block min-h-10 w-full rounded-md border border-[#7f8da1] bg-white px-3 text-base text-slate-900 placeholder:text-slate-500 pointer-coarse:min-h-11 pointer-fine:text-sm;
+  }
+  .field:focus {
+    @apply border-brand-gradation outline-none ring-2 ring-brand-gradation/30;
+  }
+  .field:disabled {
+    @apply bg-slate-100 text-slate-500;
+  }
+  textarea.field {
+    @apply py-2;
+  }
+  .field-label {
+    @apply mb-1.5 block text-sm font-medium text-slate-700;
+  }
+  .field-hint {
+    @apply mt-1 text-xs text-slate-600;
+  }
+
+  .panel {
+    @apply rounded-lg border border-slate-200 bg-white;
+  }
+
+  /* Item di dalam ActionMenu */
+  .menu-item {
+    @apply flex min-h-10 w-full items-center gap-2 px-3 text-left text-sm font-medium text-slate-800 hover:bg-slate-100 focus-visible:bg-slate-100 pointer-coarse:min-h-11;
+  }
+  .menu-item svg {
+    @apply size-4 shrink-0 text-slate-600;
+  }
+
+  /* Badge status: kotak kecil, warna + teks (bukan warna saja). */
+  .badge {
+    @apply inline-flex items-center whitespace-nowrap rounded-sm border px-2 py-0.5 text-xs font-semibold;
+  }
+  .badge-green { @apply border-emerald-200 bg-emerald-50 text-emerald-800; }
+  .badge-amber { @apply border-amber-200 bg-amber-50 text-amber-800; }
+  .badge-red   { @apply border-red-200 bg-red-50 text-red-800; }
+  .badge-blue  { @apply border-blue-200 bg-blue-50 text-blue-800; }
+  .badge-slate { @apply border-slate-200 bg-slate-100 text-slate-700; }
 }

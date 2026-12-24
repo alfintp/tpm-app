@@ -1,227 +1,117 @@
 <template>
-  <div class="space-y-6">
-    <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-      <div class="px-6 py-4 border-b border-slate-50 bg-slate-50/50 flex items-center justify-between">
-        <div>
-          <h3 class="text-sm font-black text-slate-800 uppercase tracking-wider">Riwayat Pengajuan Buka Kunci Mesin</h3>
-          <p class="text-xs text-slate-400 mt-0.5">Daftar semua pengajuan buka kunci beserta progres persetujuannya</p>
+  <div class="space-y-3">
+    <ul class="flex flex-wrap items-center gap-2" aria-label="Ringkasan pengajuan">
+      <li class="badge badge-amber">{{ pendingCount }} menunggu</li>
+      <li class="badge badge-green">{{ approvedCount }} disetujui</li>
+      <li class="badge badge-red">{{ rejectedCount }} ditolak</li>
+    </ul>
+
+    <DataTable
+      :columns="columns"
+      :rows="paginatedItems"
+      :loading="loading"
+      loading-text="Memuat pengajuan buka kunci..."
+      loading-subtext="Mengambil data dari server"
+      empty-title="Belum ada pengajuan buka kunci"
+      empty-subtext="Pengajuan dari teknisi akan muncul di sini."
+      min-width="min-w-[820px]"
+      mobile-cards
+      dense
+      :paginate="false"
+      actions-width="w-48"
+    >
+      <template #cell-name="{ row }">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+          <button type="button" class="whitespace-normal break-words text-left text-base font-semibold text-slate-900 hover:text-brand-gradation hover:underline" @click.stop="$emit('go-to-machine', row.id)">{{ row.name }}</button>
+          <span v-if="row.unlock_requested_period" class="badge badge-slate">Jadwal {{ row.unlock_requested_period }}</span>
         </div>
-        <div class="flex items-center gap-2 text-xs font-semibold">
-          <span class="px-2 py-1 rounded-lg bg-amber-100 text-amber-700">{{ pendingCount }} Menunggu</span>
-          <span class="px-2 py-1 rounded-lg bg-emerald-100 text-emerald-700">{{ approvedCount }} Disetujui</span>
-          <span class="px-2 py-1 rounded-lg bg-red-100 text-red-700">{{ rejectedCount }} Ditolak</span>
+      </template>
+
+      <template #cell-requester_name="{ row }">
+        <p class="text-sm text-slate-900">{{ row.requester_name }}</p>
+      </template>
+
+      <template #cell-unlock_reason="{ row }">
+        <p class="line-clamp-2 whitespace-normal break-words text-sm text-slate-900" :title="row.unlock_reason">{{ row.unlock_reason }}</p>
+      </template>
+
+      <template #cell-last_unlock_request_at="{ row }">
+        <p class="text-sm text-slate-900">{{ formatDateTime(row.last_unlock_request_at) }}</p>
+      </template>
+
+      <template #cell-unlock_status="{ row }">
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5" :title="row.unlock_approval_notes || undefined">
+          <span class="badge" :class="statusBadge(row.unlock_status)">{{ row.unlock_status_label }}</span>
+          <span v-if="row.unlock_approved_at && row.unlock_status !== 'pending'" class="text-sm text-slate-700">{{ row.approver_name }}</span>
         </div>
+      </template>
+
+      <template #actions="{ row }">
+        <div v-if="row.unlock_status === 'pending'" class="flex flex-wrap items-center gap-1.5 @3xl:justify-end">
+          <button type="button" class="btn btn-success btn-sm" :disabled="processingId === row.id" @click.stop="openModal(row, 'approved')">
+            <Check aria-hidden="true" /> Setujui
+          </button>
+          <button type="button" class="btn btn-danger btn-sm" :disabled="processingId === row.id" @click.stop="openModal(row, 'rejected')">
+            <X aria-hidden="true" /> Tolak
+          </button>
+        </div>
+      </template>
+    </DataTable>
+
+    <TablePagination
+      v-if="!loading && items.length > 0"
+      :model-value="currentPage"
+      :per-page="perPage"
+      :total="items.length"
+      :show-per-page-selector="true"
+      @update:model-value="$emit('update:currentPage', $event)"
+      @update:per-page="$emit('update:perPage', $event)"
+    />
+
+    <!-- Konfirmasi keputusan -->
+    <ModalShell
+      v-if="modal.show"
+      :title="modal.decision === 'approved' ? 'Setujui pengajuan buka kunci' : 'Tolak pengajuan buka kunci'"
+      :subtitle="modal.item?.name"
+      size="sm"
+      as-form
+      @close="closeModal"
+      @submit="confirmAction"
+    >
+      <p v-if="modal.item" class="text-sm text-slate-900"><span class="font-semibold">{{ modal.item.requester_name }}</span>: {{ modal.item.unlock_reason }}</p>
+
+      <div class="mt-4">
+        <label :for="noteId" class="field-label">{{ modal.decision === 'approved' ? 'Catatan (opsional)' : 'Alasan penolakan (wajib)' }}</label>
+        <textarea
+          :id="noteId"
+          v-model="modal.notes"
+          rows="3"
+          class="field resize-none"
+          :class="modal.decision === 'rejected' && !modal.notes.trim() ? 'border-red-700' : ''"
+          :aria-invalid="modal.decision === 'rejected' && !modal.notes.trim()"
+          :placeholder="modal.decision === 'approved' ? 'Tambahkan catatan jika perlu' : 'Tuliskan alasan penolakan'"
+        ></textarea>
+        <p v-if="modal.decision === 'rejected' && !modal.notes.trim()" class="mt-1 text-sm font-medium text-red-700" role="alert">Alasan penolakan wajib diisi.</p>
       </div>
 
-      <div class="overflow-x-auto">
-        <table class="w-full text-sm">
-          <thead>
-            <tr class="text-left text-slate-400 border-b border-slate-50">
-              <th class="px-6 py-4 font-bold uppercase text-[10px] tracking-widest">Mesin</th>
-              <th class="px-6 py-4 font-bold uppercase text-[10px] tracking-widest">Pemohon</th>
-              <th class="px-6 py-4 font-bold uppercase text-[10px] tracking-widest">Alasan Pengajuan</th>
-              <th class="px-6 py-4 font-bold uppercase text-[10px] tracking-widest">Waktu Pengajuan</th>
-              <th class="px-6 py-4 font-bold uppercase text-[10px] tracking-widest">Status</th>
-              <th class="px-6 py-4 font-bold uppercase text-[10px] tracking-widest text-right">Aksi</th>
-            </tr>
-          </thead>
-          <tbody class="divide-y divide-slate-50">
-            <tr v-if="loading" class="animate-pulse">
-              <td colspan="6" class="px-6 py-12 text-center text-slate-400 font-medium italic">Memuat data...</td>
-            </tr>
-            <tr v-else-if="items.length === 0">
-              <td colspan="6" class="px-6 py-12 text-center text-slate-400 font-medium italic">Belum ada pengajuan buka kunci.</td>
-            </tr>
-            <tr v-else-if="paginatedItems.length === 0">
-              <td colspan="6" class="px-6 py-12 text-center text-slate-400 font-medium italic">Tidak ada data pada halaman ini.</td>
-            </tr>
-            <tr v-for="item in paginatedItems" :key="item.unlock_request_id" class="hover:bg-slate-50/50 transition-colors group">
-              <!-- Mesin -->
-              <td class="px-6 py-4">
-                <div class="font-black text-slate-800 group-hover:text-brand-brown transition-colors cursor-pointer" @click="$emit('go-to-machine', item.id)">
-                  {{ item.name }}
-                </div>
-                <div class="text-[10px] font-bold text-slate-400 uppercase tracking-tighter mt-0.5">{{ item.kode }} · {{ item.location }}</div>
-                <div v-if="item.unlock_requested_period" class="mt-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 bg-brand-brown/10 text-brand-brown rounded text-[10px] font-black uppercase tracking-widest">
-                  <Calendar class="w-2.5 h-2.5" />
-                  Jadwal: {{ item.unlock_requested_period }}
-                </div>
-              </td>
-
-              <!-- Pemohon -->
-              <td class="px-6 py-4">
-                <div class="flex items-center gap-2">
-                  <div class="w-7 h-7 rounded-full bg-gradient-to-tr from-slate-400 to-slate-600 flex items-center justify-center text-white text-[10px] font-bold shrink-0">
-                    {{ initials(item.requester_name) }}
-                  </div>
-                  <div>
-                    <p class="font-semibold text-slate-700 text-xs">{{ item.requester_name }}</p>
-                    <p class="text-[10px] text-slate-400 uppercase tracking-wide">{{ item.requester_role }}</p>
-                  </div>
-                </div>
-              </td>
-
-              <!-- Alasan -->
-              <td class="px-6 py-4 max-w-[320px]">
-                <p class="text-slate-600 italic text-xs whitespace-normal break-words" :title="item.unlock_reason">"{{ item.unlock_reason }}"</p>
-              </td>
-
-              <!-- Waktu -->
-              <td class="px-6 py-4 whitespace-nowrap text-slate-500 font-medium text-xs">
-                {{ formatDateTime(item.last_unlock_request_at) }}
-                <div v-if="item.unlock_expires_at && item.unlock_status === 'approved'" class="text-[10px] text-emerald-600 font-semibold mt-0.5">
-                  Berlaku hingga: {{ formatDateTime(item.unlock_expires_at) }}
-                </div>
-              </td>
-
-              <!-- Status -->
-              <td class="px-6 py-4">
-                <span
-                  :class="{
-                    'bg-amber-100 text-amber-700 border-amber-200': item.unlock_status === 'pending',
-                    'bg-emerald-100 text-emerald-700 border-emerald-200': item.unlock_status === 'approved',
-                    'bg-red-100 text-red-700 border-red-200': item.unlock_status === 'rejected',
-                  }"
-                  class="inline-flex items-center gap-1.5 text-[10px] font-black px-2.5 py-1 rounded-full border uppercase tracking-wider"
-                >
-                  <span
-                    class="w-1.5 h-1.5 rounded-full"
-                    :class="{
-                      'bg-amber-500': item.unlock_status === 'pending',
-                      'bg-emerald-500': item.unlock_status === 'approved',
-                      'bg-red-500': item.unlock_status === 'rejected',
-                    }"
-                  ></span>
-                  {{ item.unlock_status_label }}
-                </span>
-              </td>
-
-              <!-- Aksi (hanya untuk pending) -->
-              <td class="px-6 py-4 text-right">
-                <div v-if="item.unlock_status === 'pending'" class="flex items-center justify-end gap-2">
-                  <button
-                    @click="openModal(item, 'rejected')"
-                    class="p-2 text-red-500 hover:bg-red-50 rounded-xl transition-all cursor-pointer"
-                    title="Tolak Pengajuan"
-                    :disabled="processingId === item.id"
-                  >
-                    <XCircle class="w-6 h-6" />
-                  </button>
-                  <button
-                    @click="openModal(item, 'approved')"
-                    class="p-2 text-emerald-500 hover:bg-emerald-50 rounded-xl transition-all cursor-pointer"
-                    title="Setujui Pengajuan"
-                    :disabled="processingId === item.id"
-                  >
-                    <CheckCircle2 class="w-6 h-6" />
-                  </button>
-                </div>
-                <span v-else class="text-[10px] text-slate-400 italic">Sudah diproses</span>
-                <div v-if="item.unlock_approved_at && item.unlock_status !== 'pending'" class="text-[10px] text-slate-500 mt-1">
-                  <span class="font-semibold">{{ item.approver_name }}</span>
-                  <span v-if="item.unlock_approval_notes" class="italic block whitespace-normal break-words" :class="item.unlock_status === 'rejected' ? 'text-red-500' : ''" :title="item.unlock_approval_notes">"{{ item.unlock_approval_notes }}"</span>
-                </div>
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-
-      <!-- Pagination -->
-      <TablePagination
-        v-if="!loading && items.length > 0"
-        :model-value="currentPage"
-        @update:model-value="$emit('update:currentPage', $event)"
-        :per-page="perPage"
-        @update:per-page="$emit('update:perPage', $event)"
-        :total="items.length"
-        :show-per-page-selector="true"
-      />
-    </div>
+      <template #footer>
+        <button type="button" class="btn btn-secondary px-4" @click="closeModal">Batal</button>
+        <button type="submit" class="btn px-4" :class="modal.decision === 'approved' ? 'btn-success' : 'btn-danger'" :disabled="modal.decision === 'rejected' && !modal.notes.trim()">
+          {{ modal.decision === 'approved' ? 'Setujui' : 'Tolak' }}
+        </button>
+      </template>
+    </ModalShell>
   </div>
-
-  <!-- Approval/Rejection Modal -->
-  <Teleport to="body">
-    <Transition name="fade">
-      <div
-        v-if="modal.show"
-        class="fixed inset-0 z-50 flex items-center justify-center p-4"
-        @click.self="closeModal"
-      >
-        <div class="absolute inset-0 bg-slate-900/60 backdrop-blur-sm"></div>
-        <div class="relative bg-white rounded-2xl shadow-2xl w-full max-w-md overflow-hidden">
-          <!-- Header -->
-          <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between"
-            :class="modal.decision === 'approved' ? 'bg-emerald-50' : 'bg-red-50'"
-          >
-            <h3 class="text-sm font-bold"
-              :class="modal.decision === 'approved' ? 'text-emerald-800' : 'text-red-800'"
-            >
-              {{ modal.decision === 'approved' ? 'Setujui Pengajuan Buka Kunci' : 'Tolak Pengajuan Buka Kunci' }}
-            </h3>
-            <button @click="closeModal" class="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-lg hover:bg-white/50">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-            </button>
-          </div>
-
-          <!-- Body -->
-          <div class="p-6 space-y-4">
-            <div v-if="modal.item" class="space-y-2">
-              <div class="flex items-center gap-2">
-                <span class="text-[10px] font-bold uppercase text-slate-400">Mesin</span>
-                <span class="text-sm font-bold text-slate-800">{{ modal.item.name }}</span>
-              </div>
-              <div class="flex items-center gap-2">
-                <span class="text-[10px] font-bold uppercase text-slate-400">Pemohon</span>
-                <span class="text-sm font-semibold text-slate-700">{{ modal.item.requester_name }}</span>
-              </div>
-              <div class="bg-slate-50 rounded-lg p-3 border border-slate-100">
-                <p class="text-[10px] font-bold uppercase text-slate-400 mb-1">Alasan Pengajuan</p>
-                <p class="text-xs text-slate-600 italic">"{{ modal.item.unlock_reason }}"</p>
-              </div>
-            </div>
-
-            <div>
-              <label class="text-xs font-bold uppercase text-slate-400 mb-1.5 block">
-                {{ modal.decision === 'approved' ? 'Catatan (Opsional)' : 'Alasan Penolakan (Wajib)' }}
-              </label>
-              <textarea
-                v-model="modal.notes"
-                :placeholder="modal.decision === 'approved' ? 'Tambahkan catatan untuk persetujuan ini...' : 'Masukkan alasan penolakan... (wajib diisi)'"
-                rows="3"
-                class="w-full rounded-xl border px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 transition-all resize-none"
-                :class="modal.decision === 'rejected' && !modal.notes.trim() ? 'border-red-300 focus:ring-red-200' : 'border-slate-200 focus:ring-brand-brown'"
-              ></textarea>
-              <p v-if="modal.decision === 'rejected' && !modal.notes.trim()" class="text-[10px] text-red-500 mt-1 font-semibold">Alasan penolakan wajib diisi.</p>
-            </div>
-          </div>
-
-          <!-- Footer -->
-          <div class="px-6 py-4 border-t border-slate-100 flex items-center justify-end gap-3 bg-slate-50/50">
-            <button @click="closeModal" class="px-4 py-2 text-xs font-bold text-slate-600 bg-white border border-slate-200 rounded-xl hover:bg-slate-50 cursor-pointer transition-all">
-              Batal
-            </button>
-            <button
-              @click="confirmAction"
-              :disabled="modal.decision === 'rejected' && !modal.notes.trim()"
-              class="px-4 py-2 text-xs font-bold text-white rounded-xl cursor-pointer transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-              :class="modal.decision === 'approved' ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-red-500 hover:bg-red-600'"
-            >
-              {{ modal.decision === 'approved' ? 'Setujui' : 'Tolak' }}
-            </button>
-          </div>
-        </div>
-      </div>
-    </Transition>
-  </Teleport>
 </template>
 
 <script setup>
-import { ref, computed } from 'vue';
-import { XCircle, CheckCircle2, Calendar } from 'lucide-vue-next';
+import { ref, computed, useId } from 'vue';
+import { Check, X } from 'lucide-vue-next';
 import axios from 'axios';
 import { showAlert } from '../composables/useAlert.js';
 import TablePagination from './TablePagination.vue';
+import DataTable from './DataTable.vue';
+import ModalShell from './ModalShell.vue';
 
 const props = defineProps({
   items: { type: Array, default: () => [] },
@@ -233,8 +123,18 @@ const props = defineProps({
 
 const emit = defineEmits(['refresh', 'go-to-machine', 'update:currentPage', 'update:perPage']);
 
+const noteId = `unlock-note-${useId()}`;
 const processingId = ref(null);
 const modal = ref({ show: false, item: null, decision: 'approved', notes: '' });
+
+// Mesin menyerap sisa lebar; kolom lain lebar tetap.
+const columns = [
+  { key: 'name', label: 'Mesin', cellClass: 'whitespace-normal' },
+  { key: 'requester_name', label: 'Pemohon', width: 'w-36', cellClass: 'whitespace-normal' },
+  { key: 'unlock_reason', label: 'Alasan', width: 'w-64', cellClass: 'whitespace-normal', cardFull: true },
+  { key: 'last_unlock_request_at', label: 'Diajukan', width: 'w-40', cellClass: 'whitespace-normal' },
+  { key: 'unlock_status', label: 'Status', width: 'w-44', cellClass: 'whitespace-normal' },
+];
 
 const paginatedItems = computed(() => {
   const start = (props.currentPage - 1) * props.perPage;
@@ -244,6 +144,8 @@ const paginatedItems = computed(() => {
 const pendingCount  = computed(() => props.items.filter(i => i.unlock_status === 'pending').length);
 const approvedCount = computed(() => props.items.filter(i => i.unlock_status === 'approved').length);
 const rejectedCount = computed(() => props.items.filter(i => i.unlock_status === 'rejected').length);
+
+const statusBadge = (s) => ({ pending: 'badge-amber', approved: 'badge-green', rejected: 'badge-red' }[s] ?? 'badge-slate');
 
 const initials = (name) => {
   if (!name) return '?';
@@ -279,14 +181,3 @@ const confirmAction = async () => {
   }
 };
 </script>
-
-<style scoped>
-.fade-enter-active,
-.fade-leave-active {
-  transition: opacity 0.2s ease;
-}
-.fade-enter-from,
-.fade-leave-to {
-  opacity: 0;
-}
-</style>

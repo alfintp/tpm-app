@@ -1,78 +1,90 @@
 <template>
-  <div class="w-full max-w-5xl mx-auto space-y-6">
-    <div v-if="loading" class="grid grid-cols-2 md:grid-cols-4 gap-4 mt-8">
-      <div v-for="i in 4" :key="i" class="h-24 bg-white rounded-2xl border border-slate-100 shadow-sm animate-pulse"></div>
+  <div class="space-y-4">
+    <!-- Gagal memuat -->
+    <div v-if="loadError" role="alert" class="panel flex flex-wrap items-center justify-between gap-3 border-red-300 bg-red-50 p-4">
+      <p class="text-sm font-semibold text-red-800">Data dashboard gagal dimuat. Periksa koneksi, lalu coba lagi.</p>
+      <button type="button" class="btn btn-secondary" @click="loadData">Coba lagi</button>
     </div>
-    <DashboardStats v-else :machines="cityFilteredMachines" />
 
-    <DashboardAlertPanel
-      :alerts="maintenanceAlerts"
-      :loading="loading"
-      @view-all="router.visit('/machines')"
-      @click-alert="(a) => router.visit(`/machine/${a.machine_id}`)"
-    />
+    <!-- Hal yang perlu dikerjakan lebih dulu (alert), lalu ringkasan kondisi mesin -->
+    <div class="grid gap-4 lg:grid-cols-3">
+      <DashboardAlertPanel
+        class="lg:col-span-2"
+        :alerts="maintenanceAlerts"
+        :loading="loading"
+        @view-all="router.visit('/machines')"
+        @click-alert="(a) => router.visit(`/machine/${a.machine_id}`)"
+      />
+      <div v-if="loading" class="grid grid-cols-2 gap-3 md:grid-cols-4 lg:grid-cols-2" aria-hidden="true">
+        <div v-for="i in 4" :key="i" class="panel h-20 animate-pulse bg-slate-100"></div>
+      </div>
+      <DashboardStats v-else :machines="cityFilteredMachines" />
+    </div>
 
-    <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-      <div class="p-5 border-b border-slate-100 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div class="flex items-center gap-1 bg-slate-100 rounded-xl p-1">
-          <button
-            @click="dashboardTab = 'reports'"
-            :class="dashboardTab === 'reports' ? 'bg-white text-brand-gradation shadow-sm' : 'text-slate-500 hover:text-slate-700'"
-            class="px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-            Laporan
-          </button>
-          <button
-            @click="dashboardTab = 'machines'"
-            :class="dashboardTab === 'machines' ? 'bg-white text-brand-gradation shadow-sm' : 'text-slate-500 hover:text-slate-700'"
-            class="px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
-            Status Mesin
-          </button>
-        </div>
-        <DashboardFilters
-          v-if="dashboardTab === 'machines'"
-          v-model:search="machineSearch"
-          v-model:city="machineKota"
-          v-model:location="locationSearch"
-          :selected-location="selectedLocation"
-          :locations="uniqueLocations"
-          v-model:sort="machineSort"
-          :show-sort="true"
-          :has-both-cities="hasBothCities"
-          @select-location="selectLocation"
-          @clear-location="clearLocation"
-        />
+    <!-- Laporan / Status Mesin -->
+    <section class="panel" aria-label="Laporan dan status mesin">
+      <div class="border-b border-slate-200 px-4 py-3 md:px-5">
+        <SegmentTabs v-model="dashboardTab" :tabs="tabs" label="Tampilan dashboard" :panel-id="panelId" />
       </div>
 
-      <div class="p-5">
-        <div v-if="loading && dashboardTab === 'reports'" class="space-y-4 animate-pulse">
-          <div class="h-16 bg-slate-50 rounded-2xl w-full"></div>
-          <div class="grid grid-cols-4 gap-4">
-            <div v-for="i in 4" :key="i" class="h-20 bg-slate-50 rounded-xl"></div>
+      <div
+        :id="panelId"
+        role="tabpanel"
+        :aria-labelledby="`${panelId}-tab-${dashboardTab}`"
+        class="min-h-[70svh] p-4 md:p-5"
+      >
+        <template v-if="dashboardTab === 'machines'">
+          <DashboardFilters
+            id-prefix="dash-machines"
+            v-model:search="machineSearch"
+            v-model:city="machineKota"
+            v-model:location="locationSearch"
+            :selected-location="selectedLocation"
+            :locations="uniqueLocations"
+            v-model:sort="machineSort"
+            :show-sort="true"
+            :has-both-cities="hasBothCities"
+            @select-location="selectLocation"
+            @clear-location="clearLocation"
+          />
+          <p v-if="!loading" class="mb-4 mt-3 text-sm text-slate-700" aria-live="polite">
+            <span class="font-semibold text-slate-900">{{ filteredMachines.length }}</span> mesin ditampilkan
+          </p>
+          <DashboardMachineSection
+            :machines="filteredMachines"
+            :loading="loading"
+            v-model:page="currentPage"
+            v-model:per-page="perPage"
+          />
+        </template>
+
+        <template v-else>
+          <div v-if="loading" class="animate-pulse space-y-4" role="status" aria-live="polite">
+            <span class="sr-only">Memuat laporan</span>
+            <div class="h-16 w-full rounded-lg bg-slate-100"></div>
+            <div class="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              <div v-for="i in 4" :key="i" class="h-20 rounded-lg bg-slate-100"></div>
+            </div>
+            <div class="h-64 w-full rounded-lg bg-slate-100"></div>
           </div>
-          <div class="h-64 bg-slate-50 rounded-2xl w-full"></div>
-        </div>
-        <DashboardReportPanel
-          v-else-if="dashboardTab === 'reports'"
-          :machines="reportMachines"
-          v-model:search="machineSearch"
-          v-model:city="machineKota"
-          v-model:location="locationSearch"
-          v-model:selectedMonth="selectedMonth"
-          :refreshing="refreshing"
-          :can-see-summary="can('dashboard.summary')"
-          :selected-location="selectedLocation"
-          :locations="uniqueLocations"
-          :has-both-cities="hasBothCities"
-          @select-location="selectLocation"
-          @clear-location="clearLocation"
-        />
-        <DashboardMachineSection v-else :machines="filteredMachines" :loading="loading" v-model:page="currentPage" v-model:per-page="perPage" />
+          <DashboardReportPanel
+            v-else
+            :machines="reportMachines"
+            v-model:search="machineSearch"
+            v-model:city="machineKota"
+            v-model:location="locationSearch"
+            v-model:selectedMonth="selectedMonth"
+            :refreshing="refreshing"
+            :can-see-summary="can('dashboard.summary')"
+            :selected-location="selectedLocation"
+            :locations="uniqueLocations"
+            :has-both-cities="hasBothCities"
+            @select-location="selectLocation"
+            @clear-location="clearLocation"
+          />
+        </template>
       </div>
-    </div>
+    </section>
   </div>
 </template>
 
@@ -86,6 +98,8 @@ import DashboardReportPanel from '../components/DashboardReportPanel.vue';
 import DashboardStats from '../components/DashboardStats.vue';
 import DashboardFilters from '../components/DashboardFilters.vue';
 import DashboardMachineSection from '../components/DashboardMachineSection.vue';
+import SegmentTabs from '../components/SegmentTabs.vue';
+import { ClipboardList, Cog } from 'lucide-vue-next';
 import { getCurrentPeriod } from '../composables/useSchedulePeriods.js';
 import { filters, dateRange, inWeek } from '../lib/insightFilters.js';
 
@@ -103,6 +117,12 @@ const notifications = ref(props.notifications || props.initialNotifications || [
 const loading       = ref(!props.machines && !props.initialMachines);
 // Tab Laporan (kotak angka & detail mesin) umum untuk semua role.
 const dashboardTab  = ref('reports');
+const panelId = 'dashboard-view';
+const tabs = [
+  { key: 'reports', label: 'Laporan', icon: ClipboardList },
+  { key: 'machines', label: 'Status Mesin', icon: Cog },
+];
+const loadError = ref(false);
 const machineSearch = ref('');
 const machineSort   = ref('name');
 // Kota & bulan memakai filter bersama (sama dengan seksi di bawahnya). 'both' = semua kota.
@@ -127,6 +147,8 @@ const nowDate = new Date();
 const currentMonthKey = monthKey(nowDate);
 
 const loadData = async () => {
+  loadError.value = false;
+  loading.value = true;
   try {
     const [machinesRes, notifRes, settingsRes] = await Promise.all([
       axios.get('/api/machines'),
@@ -139,6 +161,7 @@ const loadData = async () => {
     daysBeforeSetting.value = settingsRes.data.days_before ?? 2;
   } catch (e) {
     console.error('Failed to load dashboard data:', e);
+    loadError.value = true;
   } finally {
     loading.value = false;
   }

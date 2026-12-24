@@ -1,25 +1,22 @@
 <template>
-  <div class="flex gap-2 w-full md:w-auto overflow-x-auto pb-1 md:pb-0 scrollbar-hide">
-    <Button
+  <div class="scrollbar-hide -mx-1 flex w-full gap-2 overflow-x-auto px-1 py-1 md:w-auto md:flex-wrap md:overflow-visible" role="group" aria-label="Filter">
+    <button
       v-for="tab in tabs"
       :key="tab.value"
+      type="button"
       @click="$emit('update:modelValue', tab.value)"
-      variant="outline"
+      :aria-pressed="modelValue === tab.value"
       :class="[
-        'rounded-xl text-xs font-bold transition-all cursor-pointer whitespace-nowrap px-4 py-1.5 h-auto',
-        modelValue === tab.value
-          ? 'bg-gradient-to-tr from-brand-brown to-brand-gradation text-brand-cream border-transparent shadow-md hover:text-brand-cream hover:opacity-90'
-          : 'bg-white text-slate-600 border-slate-200 hover:border-brand-brown'
+        'btn shrink-0',
+        modelValue === tab.value ? 'btn-primary' : 'btn-secondary'
       ]"
     >
-      {{ tab.label }}<span v-if="tab.count !== undefined" class="ml-1.5 opacity-70">{{ tab.count }}</span>
-    </Button>
+      {{ tab.label }}<span v-if="tab.count !== undefined" class="ml-1 font-normal opacity-90">({{ tab.count }})</span>
+    </button>
   </div>
 </template>
 
 <script setup>
-import Button from '../../views/components/ui/button/Button.vue';
-
 defineProps({
   modelValue: { type: String, default: '' },
   tabs: {

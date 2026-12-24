@@ -1,38 +1,38 @@
 <template>
-  <section class="rounded-2xl border border-slate-100 bg-white shadow-sm" aria-labelledby="activity-title">
-    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4">
+  <section class="panel" aria-labelledby="activity-title">
+    <header class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4">
       <div class="min-w-0">
-        <h3 id="activity-title" class="flex items-center gap-2 text-sm font-bold text-slate-800">
-          <Users class="h-4 w-4 shrink-0 text-brand-brown" />
+        <h3 id="activity-title" class="flex items-center gap-2 text-base font-semibold text-slate-900">
+          <Users class="size-5 shrink-0 text-brand-gradation" />
           Aktivitas User
         </h3>
-        <p class="mt-0.5 text-xs text-slate-500">Laporan, approval, dan login tiap user pada periode terpilih.</p>
+        <p class="mt-0.5 text-sm text-slate-700">Laporan, approval, dan login tiap user pada periode terpilih.</p>
       </div>
-      <button type="button" @click="load(true)" :disabled="loading" title="Muat ulang"
-        class="cursor-pointer rounded-xl border border-slate-200 p-2 text-slate-500 transition-colors hover:bg-slate-50 disabled:opacity-50">
+      <button type="button" @click="load(true)" :disabled="loading" title="Muat ulang" aria-label="Muat ulang"
+        class="btn btn-secondary btn-icon">
         <RefreshCw class="h-4 w-4" :class="{ 'animate-spin': loading }" />
       </button>
     </header>
-    <div class="border-b border-slate-100 px-5 py-3"><InsightFilterBar /></div>
+    <div class="border-b border-slate-200 px-5 py-3"><InsightFilterBar /></div>
 
     <div v-if="!data && loading" class="animate-pulse space-y-4 p-5">
-      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4"><div v-for="i in 4" :key="i" class="h-20 rounded-xl bg-slate-100"></div></div>
-      <div class="h-28 rounded-xl bg-slate-50"></div>
+      <div class="grid grid-cols-2 gap-3 lg:grid-cols-4"><div v-for="i in 4" :key="i" class="h-20 rounded-md bg-slate-100"></div></div>
+      <div class="h-28 rounded-md bg-slate-50"></div>
       <div class="space-y-2"><div v-for="i in 5" :key="i" class="h-10 rounded-lg bg-slate-50"></div></div>
     </div>
 
     <div v-else-if="error" class="p-8 text-center">
       <p class="text-sm font-semibold text-slate-700">{{ error }}</p>
-      <button type="button" @click="load(true)" class="mt-3 cursor-pointer rounded-xl bg-brand-brown px-4 py-2 text-xs font-bold text-white hover:opacity-90">Coba lagi</button>
+      <button type="button" @click="load(true)" class="btn btn-primary mt-3">Coba lagi</button>
     </div>
 
     <div v-else-if="data" class="space-y-5 p-5 transition-opacity" :class="{ 'opacity-60': loading }">
       <!-- Ringkasan -->
       <ul class="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <li v-for="k in kpis" :key="k.label" class="min-w-0 rounded-xl border border-slate-100 bg-slate-50/60 p-3">
-          <p class="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500"><component :is="k.icon" class="h-4 w-4 shrink-0 text-slate-400" /><span class="truncate">{{ k.label }}</span></p>
+        <li v-for="k in kpis" :key="k.label" class="min-w-0 rounded-md border border-slate-200 bg-slate-50/60 p-3">
+          <p class="flex items-center gap-1.5 text-xs font-semibold text-slate-500"><component :is="k.icon" class="h-4 w-4 shrink-0 text-slate-600" /><span class="truncate">{{ k.label }}</span></p>
           <p class="mt-1 text-2xl font-bold leading-none text-slate-800">{{ k.value }}</p>
-          <p class="mt-1 flex items-center gap-1 truncate text-[10px] text-slate-400">
+          <p class="mt-1 flex items-center gap-1 truncate text-xs text-slate-600">
             <template v-if="k.delta">
               <span class="inline-flex items-center gap-0.5 font-bold" :class="k.delta.dir > 0 ? 'text-[#006300]' : k.delta.dir < 0 ? 'text-red-600' : 'text-slate-500'">
                 <ArrowUpRight v-if="k.delta.dir > 0" class="h-3 w-3" /><ArrowDownRight v-else-if="k.delta.dir < 0" class="h-3 w-3" /><Minus v-else class="h-3 w-3" />{{ k.delta.text }}
@@ -47,8 +47,8 @@
       <!-- Per hari: laporan vs keputusan -->
       <div v-if="data.daily.length">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Per hari</h4>
-          <div class="flex items-center gap-4 text-[11px] text-slate-600">
+          <h4 class="text-sm font-semibold text-slate-800">Per hari</h4>
+          <div class="flex items-center gap-4 text-xs text-slate-600">
             <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-[3px]" :style="{ backgroundColor: COLORS.seriesA }"></span>Laporan dikirim</span>
             <span class="inline-flex items-center gap-1.5"><span class="h-2.5 w-2.5 rounded-[3px]" :style="{ backgroundColor: COLORS.seriesB }"></span>Keputusan approval</span>
           </div>
@@ -66,7 +66,7 @@
             </button>
           </div>
           <div class="mt-1 flex gap-1">
-            <span v-for="d in data.daily" :key="d.date" class="min-w-0 flex-1 text-center text-[10px] leading-tight" :class="d.dow === 'Min' ? 'text-rose-400' : 'text-slate-500'">
+            <span v-for="d in data.daily" :key="d.date" class="min-w-0 flex-1 text-center text-xs leading-tight" :class="d.dow === 'Min' ? 'text-rose-700' : 'text-slate-500'">
               <template v-if="data.daily.length <= 8">{{ d.dow }}<br /></template>{{ data.daily.length <= 16 || d.label % 5 === 1 ? d.label : '' }}
             </span>
           </div>
@@ -76,38 +76,38 @@
       <!-- Tabel user -->
       <div>
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h4 class="text-xs font-bold uppercase tracking-wider text-slate-500">Per user <span class="font-normal normal-case text-slate-400">· klik judul kolom untuk mengurutkan</span></h4>
+          <h4 class="text-sm font-semibold text-slate-800">Per user <span class="font-normal text-slate-600">· ketuk judul kolom untuk mengurutkan</span></h4>
           <div class="flex items-center gap-3">
             <label class="flex cursor-pointer items-center gap-1.5 text-xs text-slate-600">
-              <input type="checkbox" v-model="onlyActive" class="h-3.5 w-3.5 rounded border-slate-300 text-brand-brown focus:ring-brand-brown" /> Hanya yang aktif
+              <input type="checkbox" v-model="onlyActive" class="size-5 accent-brand-brown" /> Hanya yang aktif
             </label>
             <div class="relative">
-              <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-              <input v-model="search" type="search" placeholder="Cari user..." class="w-40 rounded-xl border border-slate-200 py-1.5 pl-8 pr-3 text-xs text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-brown/40" />
+              <Search class="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-600" />
+              <input v-model="search" type="search" placeholder="Cari user..." class="field w-44 pl-8" aria-label="Cari user" />
             </div>
           </div>
         </div>
 
-        <div class="mt-2 overflow-x-auto rounded-xl border border-slate-100">
-          <table class="w-full min-w-[820px] border-collapse text-left text-xs">
+        <div class="mt-2 overflow-x-auto rounded-md border border-slate-200">
+          <table class="w-full min-w-[960px] border-collapse text-left text-sm">
             <caption class="sr-only">Aktivitas user pada {{ data.period.label }}</caption>
-            <thead class="bg-slate-50 font-bold uppercase tracking-wider text-slate-500">
+            <thead class="bg-slate-100 font-semibold text-slate-800">
               <tr>
                 <th v-for="c in columns" :key="c.key" scope="col" :aria-sort="ariaSort(c.key)"
                   class="px-3 py-2.5 first:pl-4 last:pr-4" :class="c.align === 'right' ? 'text-right' : ''">
-                  <button type="button" @click="sortBy(c.key)" class="inline-flex cursor-pointer items-center gap-1 uppercase tracking-wider hover:text-slate-800" :class="c.align === 'right' ? 'flex-row-reverse' : ''">
+                  <button type="button" @click="sortBy(c.key)" class="inline-flex min-h-9 cursor-pointer items-center gap-1 hover:text-slate-900 pointer-coarse:min-h-11" :class="c.align === 'right' ? 'flex-row-reverse' : ''">
                     {{ c.label }}
-                    <span class="text-[9px]" :class="sort.key === c.key ? 'text-brand-brown' : 'text-slate-300'">{{ sort.key === c.key ? (sort.dir === 'desc' ? '▼' : '▲') : '↕' }}</span>
+                    <span class="text-xs" :class="sort.key === c.key ? 'text-brand-brown' : 'text-slate-500'">{{ sort.key === c.key ? (sort.dir === 'desc' ? '▼' : '▲') : '↕' }}</span>
                   </button>
                 </th>
               </tr>
             </thead>
             <tbody class="divide-y divide-slate-100 tabular-nums">
-              <tr v-if="!visibleRows.length"><td :colspan="columns.length" class="px-4 py-8 text-center text-slate-400">Tidak ada user yang cocok.</td></tr>
-              <tr v-for="u in visibleRows" :key="u.id" :class="isIdle(u) ? 'text-slate-400' : 'hover:bg-slate-50/60'">
+              <tr v-if="!visibleRows.length"><td :colspan="columns.length" class="px-4 py-8 text-center text-slate-600">Tidak ada user yang cocok.</td></tr>
+              <tr v-for="u in visibleRows" :key="u.id" :class="isIdle(u) ? 'text-slate-600' : 'hover:bg-slate-50/60'">
                 <td class="px-3 py-2.5 pl-4">
-                  <p class="font-bold" :class="isIdle(u) ? 'text-slate-400' : 'text-slate-800'">{{ u.name }}</p>
-                  <p class="text-[10px] text-slate-400">{{ u.role_display }}<span v-if="u.city !== 'both'"> · {{ kotaLabel(u.city) }}</span></p>
+                  <p class="font-bold" :class="isIdle(u) ? 'text-slate-600' : 'text-slate-800'">{{ u.name }}</p>
+                  <p class="text-xs text-slate-600">{{ u.role_display }}<span v-if="u.city !== 'both'"> · {{ kotaLabel(u.city) }}</span></p>
                 </td>
                 <td class="px-3 py-2.5 text-right">
                   <div class="flex items-center justify-end gap-2">
@@ -118,14 +118,14 @@
                 <td class="px-3 py-2.5 text-right">{{ u.components_checked ? fmtInt(u.components_checked) : '–' }}</td>
                 <td class="px-3 py-2.5 text-right">{{ fmtPct(u.on_time_rate) }}</td>
                 <td class="px-3 py-2.5 text-right">
-                  <span class="font-semibold text-slate-700">{{ fmtInt(u.approved) }}</span><span class="text-slate-300"> / </span><span :class="u.rejected ? 'font-semibold text-red-600' : ''">{{ fmtInt(u.rejected) }}</span>
+                  <span class="font-semibold text-slate-700">{{ fmtInt(u.approved) }}</span><span class="text-slate-500"> / </span><span :class="u.rejected ? 'font-semibold text-red-600' : ''">{{ fmtInt(u.rejected) }}</span>
                 </td>
                 <td class="px-3 py-2.5 text-right">{{ fmtMinutes(u.avg_response_min) }}</td>
                 <td class="px-3 py-2.5 text-right">{{ fmtInt(u.logins) }}</td>
                 <td class="px-3 py-2.5 text-right">{{ fmtInt(u.other_actions) }}</td>
                 <td class="px-3 py-2.5 text-right text-slate-500" :title="u.last_login_at ? fmtDateTime(u.last_login_at) : ''">{{ relTime(u.last_login_at) }}</td>
                 <td class="px-3 py-2.5 pr-4 text-right">
-                  <span v-if="isIdle(u)" class="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-400">Tidak aktif</span>
+                  <span v-if="isIdle(u)" class="badge badge-slate">Tidak aktif</span>
                   <span v-else class="text-sm font-bold text-slate-800">{{ fmtInt(u.total_actions) }}</span>
                 </td>
               </tr>
@@ -133,9 +133,9 @@
           </table>
         </div>
 
-        <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+        <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
           <p>Total = laporan + approve + tolak + aksi lain. Respons = rata-rata waktu dari laporan masuk (atau tahap sebelumnya) sampai diputuskan.</p>
-          <button v-if="filteredRows.length > limit" type="button" @click="showAll = !showAll" class="cursor-pointer font-bold text-brand-gradation hover:underline">
+          <button v-if="filteredRows.length > limit" type="button" @click="showAll = !showAll" class="inline-flex min-h-9 cursor-pointer items-center font-bold text-brand-gradation hover:underline pointer-coarse:min-h-11">
             {{ showAll ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${filteredRows.length})` }}
           </button>
         </div>

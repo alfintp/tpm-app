@@ -1,85 +1,50 @@
 <template>
-  <div class="w-full max-w-5xl mx-auto space-y-6">
-    <!-- Header -->
-    <PageHeader title="Daftar Mesin" subtitle="Kelola semua mesin dalam sistem">
+  <div class="space-y-4">
+    <!-- Header: aksi utama paling kanan; impor digabung dalam satu menu supaya baris tombol tidak berdesakan -->
+    <PageHeader title="Daftar Mesin">
       <template #actions>
-        <div class="flex items-center gap-2 flex-wrap md:flex-nowrap">
-          <Button
-            v-if="can('machine.import')"
-            @click="triggerMachineImport"
-            class="inline-flex flex-row items-center bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-semibold text-sm px-4 py-2 whitespace-nowrap gap-2 hover:cursor-pointer min-w-fit"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-            Import Mesin
-          </Button>
-          <Button
-            v-if="can('component.import')"
-            @click="triggerComponentImport"
-            class="inline-flex flex-row items-center bg-teal-600 hover:bg-teal-700 text-white rounded-xl font-semibold text-sm px-4 py-2 whitespace-nowrap gap-2 hover:cursor-pointer min-w-fit"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-            Import Komponen
-          </Button>
-          <Button
-            v-if="can('component.import')"
-            @click="showIndicatorImportModal = true"
-            class="inline-flex flex-row items-center bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-sm px-4 py-2 whitespace-nowrap gap-2 hover:cursor-pointer min-w-fit"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6 4h6"/></svg>
-            Import Indikator
-          </Button>
-          <Button
-            @click="showCalendarModal = true"
-            class="inline-flex flex-row items-center bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl font-semibold text-sm px-4 py-2 whitespace-nowrap gap-2 hover:cursor-pointer min-w-fit"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-            Kalender
-          </Button>
-          <Button
-            v-if="isAdmin"
-            @click="showMaintenanceWindowModal = true"
-            class="inline-flex flex-row items-center bg-slate-700 hover:bg-slate-800 text-white rounded-xl font-semibold text-sm px-4 py-2 whitespace-nowrap gap-2 hover:cursor-pointer min-w-fit"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-            Periode Laporan
-          </Button>
-          <Button
-            v-if="can('machine.create')"
-            @click="openCreate"
-            class="inline-flex flex-row items-center bg-linear-to-tr from-brand-brown to-brand-gradation text-white hover:opacity-90 rounded-xl font-semibold text-sm px-4 py-2 whitespace-nowrap gap-2 shadow-md hover:cursor-pointer min-w-fit"
-          >
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg>
-            Tambah Mesin
-          </Button>
-        </div>
+        <ActionMenu v-if="can('machine.import') || can('component.import')" label="Impor Data">
+          <template #icon><Upload aria-hidden="true" /></template>
+          <button v-if="can('machine.import')" type="button" role="menuitem" class="menu-item" @click="triggerMachineImport">
+            <Cog aria-hidden="true" /> Import Mesin
+          </button>
+          <button v-if="can('component.import')" type="button" role="menuitem" class="menu-item" @click="triggerComponentImport">
+            <Boxes aria-hidden="true" /> Import Komponen
+          </button>
+          <button v-if="can('component.import')" type="button" role="menuitem" class="menu-item" @click="showIndicatorImportModal = true">
+            <ClipboardList aria-hidden="true" /> Import Indikator
+          </button>
+        </ActionMenu>
+        <button type="button" class="btn btn-secondary" @click="showCalendarModal = true">
+          <CalendarDays aria-hidden="true" />
+          Kalender
+        </button>
+        <button v-if="isAdmin" type="button" class="btn btn-secondary" @click="showMaintenanceWindowModal = true">
+          <Settings aria-hidden="true" />
+          Periode Laporan
+        </button>
+        <button v-if="can('machine.create')" type="button" class="btn btn-primary" @click="openCreate">
+          <Plus aria-hidden="true" />
+          Tambah Mesin
+        </button>
       </template>
     </PageHeader>
 
-    <!-- Stats Summary Cards -->
-    <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
-      <div 
-        v-for="stat in machineStatusStats" 
+    <!-- Ringkasan status pengecekan: tiap kotak menyaring daftar -->
+    <div class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+      <StatTile
+        v-for="stat in machineStatusStats"
         :key="stat.id"
+        :label="stat.label"
+        :value="stat.count"
+        :icon-class="stat.bgClass"
+        :ring-class="'ring-2 ring-offset-1 ' + stat.ringColor"
+        interactive
+        :pressed="filterStatus === stat.id"
         @click="toggleStatusFilter(stat.id)"
-        class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 cursor-pointer transition-all hover:shadow-md active:scale-95 relative overflow-hidden group"
-        :class="[
-          filterStatus === stat.id ? 'ring-2 ring-offset-2 ' + stat.ringColor : 'hover:border-slate-200'
-        ]"
       >
-        <div class="flex justify-between items-start">
-          <div>
-            <p class="text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">{{ stat.label }}</p>
-            <p class="text-xl font-black text-slate-800">{{ stat.count }}</p>
-          </div>
-          <div :class="stat.bgClass" class="p-1.5 rounded-lg text-white">
-            <component :is="stat.icon" class="w-4 h-4" />
-          </div>
-        </div>
-        <div 
-          class="absolute bottom-0 left-0 h-1 transition-all duration-300"
-          :class="[stat.bgClass, filterStatus === stat.id ? 'w-full' : 'w-0 group-hover:w-full']"
-        ></div>
-      </div>
+        <template #icon><component :is="stat.icon" class="size-5" /></template>
+      </StatTile>
     </div>
 
     <!-- Maintenance Alerts -->
@@ -90,155 +55,122 @@
       @click-alert="navigateToMachine($event.machine_id)"
     />
 
-    <!-- Search & Filter Bar -->
-    <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 flex flex-wrap gap-3 items-center">
-      <SearchInput
-        v-model="search"
-        placeholder="Cari nama mesin atau deskripsi..."
-        class="flex-1 min-w-50"
-      />
-      
-      <div class="relative group">
-        <select v-model="filterStatus" class="rounded-xl border border-slate-200 pl-3 pr-8 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer appearance-none bg-white min-w-35">
-          <option value="">Semua Status</option>
-          <option value="selesai">Selesai Dicek</option>
-          <option value="sebagian">Dicek Sebagian</option>
-          <option value="expired">Expired / Telat</option>
-          <option value="bisa_dicek">Bisa Dicek</option>
-          <option value="hari_ini">Hari Ini</option>
-        </select>
-        <button
-          v-if="filterStatus"
-          @click="clearStatusFilter"
-          type="button"
-          class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full cursor-pointer transition-colors z-10"
-          title="Hapus filter status"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-        <div class="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" v-if="!filterStatus">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+    <!-- Filter: grid 4 kolom, tiap kolom berlabel -->
+    <section class="panel p-4" aria-label="Filter daftar mesin">
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <div class="sm:col-span-2">
+          <label for="mc-search" class="field-label">Cari mesin</label>
+          <SearchInput v-model="search" input-id="mc-search" placeholder="Nama mesin, lokasi, atau deskripsi" wrapper-class="max-w-none" />
+        </div>
+
+        <div>
+          <label for="mc-status" class="field-label">Status pengecekan</label>
+          <ClearableField select :show="!!filterStatus" label="Hapus filter status" @clear="filterStatus = ''">
+            <select id="mc-status" v-model="filterStatus" class="field">
+              <option value="">Semua status</option>
+              <option value="selesai">Selesai dicek</option>
+              <option value="sebagian">Dicek sebagian</option>
+              <option value="expired">Expired / telat</option>
+              <option value="bisa_dicek">Bisa dicek</option>
+              <option value="hari_ini">Hari ini</option>
+            </select>
+          </ClearableField>
+        </div>
+
+        <div v-if="isManagerOrAdmin || hasBothCities">
+          <label for="mc-kota" class="field-label">Kota</label>
+          <ClearableField select :show="!!filterKota" label="Hapus filter kota" @clear="filterKota = ''">
+            <select id="mc-kota" v-model="filterKota" class="field">
+              <option value="">Semua kota</option>
+              <option value="pasuruan">Pasuruan</option>
+              <option value="sby">Surabaya</option>
+            </select>
+          </ClearableField>
+        </div>
+
+        <div class="relative">
+          <label for="mc-location" class="field-label">Lokasi / area</label>
+          <input
+            id="mc-location"
+            v-model="locationSearch"
+            @focus="showLocationDropdown = true"
+            @blur="handleLocationBlur"
+            @input="handleLocationInput"
+            @keydown.esc="showLocationDropdown = false"
+            type="text"
+            role="combobox"
+            autocomplete="off"
+            aria-autocomplete="list"
+            :aria-expanded="showLocationDropdown && filteredLocations.length > 0"
+            aria-controls="mc-location-list"
+            placeholder="Semua lokasi"
+            class="field pr-11"
+          />
+          <button v-if="locationSearch" type="button" class="absolute bottom-1.5 right-1.5 flex size-7 items-center justify-center rounded-md text-slate-600 hover:bg-slate-200 hover:text-slate-900 pointer-coarse:bottom-1 pointer-coarse:size-9" aria-label="Hapus filter lokasi" @click="clearLocationFilter">
+            <X class="size-4" aria-hidden="true" />
+          </button>
+          <ul v-if="showLocationDropdown && filteredLocations.length > 0" id="mc-location-list" role="listbox" class="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-lg border border-slate-300 bg-white py-1 shadow-lg">
+            <li v-for="loc in filteredLocations" :key="loc" role="presentation">
+              <button type="button" role="option" :aria-selected="loc === selectedLocation" class="menu-item" :class="loc === selectedLocation ? 'bg-brand-cream font-semibold' : ''" @mousedown.prevent @click="selectLocation(loc)">{{ loc }}</button>
+            </li>
+          </ul>
+        </div>
+
+        <div class="relative">
+          <label for="mc-machine" class="field-label">Mesin</label>
+          <input
+            id="mc-machine"
+            v-model="machineSearch"
+            @focus="showMachineDropdown = true"
+            @blur="handleMachineBlur"
+            @input="handleMachineInput"
+            @keydown.esc="showMachineDropdown = false"
+            type="text"
+            role="combobox"
+            autocomplete="off"
+            aria-autocomplete="list"
+            :aria-expanded="showMachineDropdown && filteredMachinesBySearch.length > 0"
+            aria-controls="mc-machine-list"
+            placeholder="Semua mesin"
+            class="field pr-11"
+          />
+          <button v-if="machineSearch" type="button" class="absolute bottom-1.5 right-1.5 flex size-7 items-center justify-center rounded-md text-slate-600 hover:bg-slate-200 hover:text-slate-900 pointer-coarse:bottom-1 pointer-coarse:size-9" aria-label="Hapus filter mesin" @click="clearMachineFilter">
+            <X class="size-4" aria-hidden="true" />
+          </button>
+          <ul v-if="showMachineDropdown && filteredMachinesBySearch.length > 0" id="mc-machine-list" role="listbox" class="absolute left-0 right-0 top-full z-50 mt-1 max-h-60 overflow-y-auto rounded-lg border border-slate-300 bg-white py-1 shadow-lg">
+            <li v-for="m in filteredMachinesBySearch" :key="m.id" role="presentation">
+              <button type="button" role="option" :aria-selected="m.id === selectedMachineId" class="menu-item" :class="m.id === selectedMachineId ? 'bg-brand-cream font-semibold' : ''" @mousedown.prevent @click="selectMachine(m)">{{ m.name }}</button>
+            </li>
+          </ul>
+        </div>
+
+        <div>
+          <label for="mc-schedule" class="field-label">Jadwal</label>
+          <ClearableField select :show="!!filterSchedule" label="Hapus filter jadwal" @clear="filterSchedule = ''">
+            <select id="mc-schedule" v-model="filterSchedule" class="field">
+              <option value="">Semua jadwal</option>
+              <option value="overdue">Telat / overdue</option>
+              <option value="today">Hari ini</option>
+              <option value="week">Minggu ini</option>
+            </select>
+          </ClearableField>
+        </div>
+
+        <div>
+          <label for="mc-sort" class="field-label">Urutkan</label>
+          <ClearableField select :show="sortBy !== 'name'" label="Kembalikan urutan Nama A-Z" @clear="sortBy = 'name'">
+            <select id="mc-sort" v-model="sortBy" class="field">
+              <option value="name">Nama A-Z</option>
+              <option value="name_desc">Nama Z-A</option>
+              <option value="condition_asc">Kondisi terendah</option>
+              <option value="condition_desc">Kondisi tertinggi</option>
+            </select>
+          </ClearableField>
         </div>
       </div>
+    </section>
 
-      <div class="relative group" v-if="isManagerOrAdmin || hasBothCities">
-        <select v-model="filterKota" class="rounded-xl border border-slate-200 pl-3 pr-8 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer appearance-none bg-white min-w-30">
-          <option value="">Semua Kota</option>
-          <option value="pasuruan">Pasuruan</option>
-          <option value="sby">Surabaya</option>
-        </select>
-        <button
-          v-if="filterKota"
-          @click="clearKotaFilter"
-          type="button"
-          class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full cursor-pointer transition-colors z-10"
-          title="Hapus filter kota"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-        <div class="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" v-if="!filterKota">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-        </div>
-      </div>
-
-      <div class="relative group">
-        <input
-          v-model="locationSearch"
-          @focus="showLocationDropdown = true"
-          @blur="handleLocationBlur"
-          @input="handleLocationInput"
-          type="text"
-          placeholder="Lokasi / Area"
-          class="rounded-xl border border-slate-200 pl-3 pr-8 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-36"
-        />
-        <button
-          v-if="locationSearch"
-          @click="clearLocationFilter"
-          type="button"
-          class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full cursor-pointer transition-colors"
-          title="Hapus filter lokasi"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-        <div
-          v-if="showLocationDropdown && filteredLocations.length > 0"
-          class="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-50 max-h-48 overflow-y-auto"
-        >
-          <div
-            v-for="loc in filteredLocations"
-            :key="loc"
-            @mousedown="selectLocation(loc)"
-            class="px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 cursor-pointer"
-          >
-            {{ loc }}
-          </div>
-        </div>
-      </div>
-
-      <div class="relative group">
-        <input
-          v-model="machineSearch"
-          @focus="showMachineDropdown = true"
-          @blur="handleMachineBlur"
-          @input="handleMachineInput"
-          type="text"
-          placeholder="Pilih Mesin"
-          class="rounded-xl border border-slate-200 pl-3 pr-8 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 w-44"
-        />
-        <button
-          v-if="machineSearch"
-          @click="clearMachineFilter"
-          type="button"
-          class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full cursor-pointer transition-colors"
-          title="Hapus filter mesin"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-        <div
-          v-if="showMachineDropdown && filteredMachinesBySearch.length > 0"
-          class="absolute top-full left-0 right-0 mt-1 bg-white border border-slate-200 rounded-xl shadow-lg z-50 max-h-48 overflow-y-auto"
-        >
-          <div
-            v-for="m in filteredMachinesBySearch"
-            :key="m.id"
-            @mousedown="selectMachine(m)"
-            class="px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 cursor-pointer"
-          >
-            {{ m.name }}
-          </div>
-        </div>
-      </div>
-
-      <div class="relative group">
-        <select v-model="filterSchedule" class="rounded-xl border border-slate-200 pl-3 pr-8 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer appearance-none bg-white min-w-30">
-          <option value="">Semua Jadwal</option>
-          <option value="overdue">Telat / Overdue</option>
-          <option value="today">Hari Ini</option>
-          <option value="week">Minggu Ini</option>
-        </select>
-        <button
-          v-if="filterSchedule"
-          @click="clearScheduleFilter"
-          type="button"
-          class="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-full cursor-pointer transition-colors z-10"
-          title="Hapus filter jadwal"
-        >
-          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
-        <div class="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-slate-400" v-if="!filterSchedule">
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
-        </div>
-      </div>
-
-      <select v-model="sortBy" class="rounded-xl border border-slate-200 px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
-        <option value="name">Nama A-Z</option>
-        <option value="name_desc">Nama Z-A</option>
-        <option value="condition_asc">Kondisi Terendah</option>
-        <option value="condition_desc">Kondisi Tertinggi</option>
-      </select>
-    </div>
-
-    <!-- Machines Table -->
+    <!-- Tabel mesin. Kolom Mesin menyerap sisa lebar; kolom angka dibuat sempit tetap, jadi tidak ada kolom yang melebar kosong. -->
     <DataTable
       :columns="machineColumns"
       :rows="paginatedMachines"
@@ -247,8 +179,8 @@
       loading-subtext="Mengambil data dari server"
       empty-title="Tidak ada mesin ditemukan"
       empty-subtext="Coba ubah kata kunci pencarian atau filter"
-      min-width="min-w-[700px]"
-      table-class="table-fixed"
+      min-width="min-w-[900px]"
+      mobile-cards
       :paginate="true"
       :current-page="currentPage"
       :total-rows="filtered.length"
@@ -262,70 +194,62 @@
       row-clickable
       @row-click="navigateToMachine($event.id)"
     >
-      <!-- Kolom: Nama Mesin -->
+      <!-- Mesin: nama (tombol sungguhan agar bisa dijangkau keyboard) + deskripsi -->
       <template #cell-name="{ row }">
-        <p class="font-bold text-slate-800 wrap-break-word line-clamp-2" :title="row.name">{{ row.name }}</p>
-        <p class="text-xs text-slate-400 mt-0.5 line-clamp-1">{{ row.description }}</p>
+        <button type="button" class="block max-w-full text-left text-base font-semibold text-slate-900 hover:text-brand-gradation hover:underline @3xl:text-sm" :title="row.name" @click.stop="navigateToMachine(row.id)">
+          <span class="line-clamp-2">{{ row.name }}</span>
+        </button>
+        <p v-if="row.description" class="mt-0.5 line-clamp-1 text-xs text-slate-600">{{ row.description }}</p>
       </template>
 
-      <!-- Kolom: Lokasi -->
+      <!-- Lokasi -->
       <template #cell-location="{ row }">
-        <div class="font-medium text-slate-700 text-sm wrap-break-word line-clamp-2" :title="row.location">{{ row.location ?? '-' }}</div>
-        <span v-if="row.kota" class="text-[11px] font-bold text-indigo-500 uppercase tracking-wide">
-          {{ row.kota === 'sby' ? 'Surabaya' : 'Pasuruan' }}
+        <p class="line-clamp-2 text-sm text-slate-900" :title="row.location">{{ row.location ?? '-' }}</p>
+        <p v-if="row.kota" class="text-xs text-slate-600">{{ row.kota === 'sby' ? 'Surabaya' : 'Pasuruan' }}</p>
+      </template>
+
+      <!-- Jadwal -->
+      <template #cell-schedule="{ row }">
+        <div v-if="getMachineSchedule(row)" class="space-y-1">
+          <p class="whitespace-nowrap text-sm text-slate-900">{{ formatDate(getMachineSchedule(row).next_due_date) }}</p>
+          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+            <span class="badge" :class="urgencyClass(getMachineSchedule(row).next_due_date).badge">{{ urgencyClass(getMachineSchedule(row).next_due_date).label }}</span>
+            <span class="text-xs text-slate-600">{{ frequencyLabel(getMachineSchedule(row).interval_days) }}</span>
+          </div>
+        </div>
+        <span v-else class="text-sm text-slate-600">-</span>
+      </template>
+
+      <!-- PIC -->
+      <template #cell-pic_mesin_id="{ row }">
+        <span v-if="row.pic_mesin" class="text-sm text-slate-900">{{ row.pic_mesin.full_name }}</span>
+        <span v-else class="text-sm text-slate-600">-</span>
+      </template>
+
+      <!-- Kondisi: angka + bar -->
+      <template #cell-condition_pct="{ row }">
+        <div class="flex items-center gap-2" :aria-label="`Kondisi ${row.condition_pct} persen`">
+          <span :class="condClass(row.condition_pct)" class="w-12 shrink-0 text-base font-bold">{{ row.condition_pct }}%</span>
+          <div class="h-2 w-full min-w-12 max-w-24 overflow-hidden rounded-sm bg-slate-200" aria-hidden="true">
+            <div class="h-full rounded-sm" :class="condBar(row.condition_pct)" :style="{ width: Math.min(100, Math.max(0, row.condition_pct ?? 0)) + '%' }"></div>
+          </div>
+        </div>
+      </template>
+
+      <!-- Komponen: jumlah, atau progres bila baru dicek sebagian -->
+      <template #cell-components_count="{ row }">
+        <span v-if="!getMachineProgress(row).isPartiallyChecked" class="text-sm text-slate-900">{{ row.components_count ?? row.components?.length ?? 0 }}</span>
+        <span v-else class="badge badge-amber gap-1" title="Progres pengecekan (sebagian)">
+          <Clock class="size-3.5" aria-hidden="true" />
+          {{ getMachineProgress(row).count }} / {{ getMachineProgress(row).total }} dicek
         </span>
       </template>
 
-      <!-- Kolom: Jadwal -->
-      <template #cell-schedule="{ row }">
-        <div v-if="getMachineSchedule(row)" class="space-y-1">
-          <div class="flex items-center gap-2 flex-wrap">
-            <span class="text-sm font-medium text-slate-700">{{ formatDate(getMachineSchedule(row).next_due_date) }}</span>
-            <span :class="urgencyClass(getMachineSchedule(row).next_due_date).badge" class="px-2 py-0.5 rounded-full text-xs font-bold">
-              {{ urgencyClass(getMachineSchedule(row).next_due_date).label }}
-            </span>
-          </div>
-          <span class="text-[11px] font-semibold text-indigo-500 bg-indigo-50 px-2 py-0.5 rounded-md">
-            {{ frequencyLabel(getMachineSchedule(row).interval_days) }}
-          </span>
-        </div>
-        <span v-else class="text-sm text-slate-400">-</span>
-      </template>
-
-      <!-- Kolom: PIC -->
-      <template #cell-pic_mesin_id="{ row }">
-        <span v-if="row.pic_mesin" class="text-sm font-semibold text-slate-700">{{ row.pic_mesin.full_name }}</span>
-        <span v-else class="text-xs text-slate-400">-</span>
-      </template>
-
-      <!-- Kolom: Kondisi -->
-      <template #cell-condition_pct="{ row }">
-        <span :class="condClass(row.condition_pct)" class="font-bold text-base">{{ row.condition_pct }}%</span>
-      </template>
-
-      <!-- Kolom: Komponen -->
-      <template #cell-components_count="{ row }">
-        <div class="flex flex-col items-center gap-1">
-          <span class="text-sm text-slate-600" v-if="!getMachineProgress(row).isPartiallyChecked">{{ row.components_count ?? row.components?.length ?? 0 }}</span>
-          <div v-if="getMachineProgress(row).isPartiallyChecked" 
-               class="flex items-center gap-1.5 px-2.5 py-1 bg-amber-100 text-amber-700 rounded-md text-xs font-black border border-amber-300 shadow-sm animate-pulse"
-               title="Progres Pengecekan (Sebagian)">
-            <Clock class="w-3.5 h-3.5" />
-            {{ getMachineProgress(row).count }} / {{ getMachineProgress(row).total }}
-          </div>
-        </div>
-      </template>
-
-      <!-- Slot Actions: Hapus -->
+      <!-- Aksi: Hapus -->
       <template #actions="{ row }">
-        <button
-          v-if="can('machine.delete')"
-          @click.stop="deleteMachine(row, $event)"
-          class="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
-          title="Hapus"
-        >
-          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
-        </button>
+        <RowAction v-if="can('machine.delete')" label="Hapus" tone="danger" @click.stop="deleteMachine(row, $event)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+        </RowAction>
       </template>
     </DataTable>
 
@@ -374,7 +298,10 @@ import { useAuth } from '../composables/useAuth.js';
 import PageHeader from '../components/PageHeader.vue';
 import SearchInput from '../components/SearchInput.vue';
 import DataTable from '../components/DataTable.vue';
-import StatCard from '../components/StatCard.vue';
+import StatTile from '../components/StatTile.vue';
+import RowAction from '../components/RowAction.vue';
+import ActionMenu from '../components/ActionMenu.vue';
+import ClearableField from '../components/ClearableField.vue';
 import MaintenanceAlerts from '../components/MaintenanceAlerts.vue';
 import MachineImportModal from '../components/MachineImportModal.vue';
 import IndicatorImportModal from '../components/IndicatorImportModal.vue';
@@ -387,7 +314,15 @@ import {
   AlertTriangle, 
   Calendar, 
   AlertCircle,
-  HelpCircle
+  HelpCircle,
+  Upload,
+  Cog,
+  Boxes,
+  ClipboardList,
+  CalendarDays,
+  Settings,
+  Plus,
+  X
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -479,13 +414,15 @@ const filteredBase = computed(() => {
   return list;
 });
 
+// Tata letak tabel (layout otomatis): kolom Mesin menyerap sisa lebar, kolom lain diberi lebar petunjuk
+// sesuai isinya. Kondisi dan Komponen sempit karena isinya pendek.
 const machineColumns = [
-  { key: 'name',             label: 'Nama Mesin', width: 'w-[25%]', cellClass: 'whitespace-normal overflow-hidden' },
-  { key: 'location',         label: 'Lokasi',     width: 'w-[15%]', cellClass: 'whitespace-normal overflow-hidden' },
-  { key: 'schedule',         label: 'Jadwal',     width: 'w-[20%]' },
-  { key: 'pic_mesin_id',     label: 'PIC',        width: 'w-[15%]' },
-  { key: 'condition_pct',    label: 'Kondisi',    width: 'w-[10%]', headerClass: 'text-center' },
-  { key: 'components_count', label: 'Komponen',   width: 'w-[10%]', headerClass: 'text-center', cellClass: 'text-center' },
+  { key: 'name',             label: 'Mesin',    cellClass: 'whitespace-normal' },
+  { key: 'location',         label: 'Lokasi',   width: 'w-[16%]', cellClass: 'whitespace-normal' },
+  { key: 'schedule',         label: 'Jadwal',   width: 'w-[19%]' },
+  { key: 'pic_mesin_id',     label: 'PIC',      width: 'w-[13%]', cellClass: 'whitespace-normal' },
+  { key: 'condition_pct',    label: 'Kondisi',  width: 'w-44' },
+  { key: 'components_count', label: 'Komponen', width: 'w-36' },
 ];
 
 const showImportModal = ref(false);
@@ -540,7 +477,7 @@ const getMachineSchedule = (machine) => {
   if (active.length === 0) return null;
 
   // Override next_due_date with the canonical current-period due date (same source
-  // as MachineDetail page) so all schedule displays/filters/stats stay consistent —
+  // as MachineDetail page) so all schedule displays/filters/stats stay consistent ,
   // the raw column can be from next month already for 1x/2x-per-month schedules.
   const period = getCurrentPeriod(machine.schedules ?? []);
   return period ? { ...active[0], next_due_date: period.due } : active[0];
@@ -548,11 +485,11 @@ const getMachineSchedule = (machine) => {
 
 const urgencyClass = (dateStr) => {
   const days = getDaysUntil(dateStr);
-  if (days === null) return { badge: 'bg-slate-100 text-slate-600', label: '-' };
-  if (days < 0) return { badge: 'bg-red-100 text-red-700', label: `Telat ${Math.abs(days)} hari` };
-  if (days === 0) return { badge: 'bg-amber-100 text-amber-700', label: 'Hari ini' };
-  if (days <= 7) return { badge: 'bg-blue-100 text-blue-700', label: `${days} hari lagi` };
-  return { badge: 'bg-slate-100 text-slate-600', label: `${days} hari lagi` };
+  if (days === null) return { badge: 'badge-slate', label: '-' };
+  if (days < 0) return { badge: 'badge-red', label: `Telat ${Math.abs(days)} hari` };
+  if (days === 0) return { badge: 'badge-amber', label: 'Hari ini' };
+  if (days <= 7) return { badge: 'badge-blue', label: `${days} hari lagi` };
+  return { badge: 'badge-slate', label: `${days} hari lagi` };
 };
 
 const frequencyLabel = (days) => {
@@ -714,11 +651,11 @@ const machineStatusStats = computed(() => {
   });
 
   return [
-    { id: 'selesai',   label: 'Selesai',    count: stats.selesai,   icon: CheckCircle2, bgClass: 'bg-emerald-500', ringColor: 'ring-emerald-500' },
-    { id: 'sebagian',  label: 'Sebagian',   count: stats.sebagian,  icon: Clock,        bgClass: 'bg-blue-500',    ringColor: 'ring-blue-500' },
-    { id: 'expired',   label: 'Expired',    count: stats.expired,   icon: AlertCircle,  bgClass: 'bg-red-500',     ringColor: 'ring-red-500' },
-    { id: 'bisa_dicek',label: 'Bisa Dicek', count: stats.bisa_dicek,icon: Calendar,     bgClass: 'bg-amber-500',   ringColor: 'ring-amber-500' },
-    { id: 'hari_ini',  label: 'Hari Ini',   count: stats.hari_ini,  icon: AlertTriangle,bgClass: 'bg-orange-500',  ringColor: 'ring-orange-500' },
+    { id: 'selesai',   label: 'Selesai',    count: stats.selesai,   icon: CheckCircle2, bgClass: 'bg-emerald-700', ringColor: 'ring-emerald-700' },
+    { id: 'sebagian',  label: 'Sebagian',   count: stats.sebagian,  icon: Clock,        bgClass: 'bg-blue-700',    ringColor: 'ring-blue-700' },
+    { id: 'expired',   label: 'Expired',    count: stats.expired,   icon: AlertCircle,  bgClass: 'bg-red-700',     ringColor: 'ring-red-700' },
+    { id: 'bisa_dicek',label: 'Bisa Dicek', count: stats.bisa_dicek,icon: Calendar,     bgClass: 'bg-amber-700',   ringColor: 'ring-amber-700' },
+    { id: 'hari_ini',  label: 'Hari Ini',   count: stats.hari_ini,  icon: AlertTriangle,bgClass: 'bg-orange-700',  ringColor: 'ring-orange-700' },
   ];
 });
 
@@ -1010,10 +947,11 @@ const statusClass = (s) => ({
 const statusDotClass = (s) => ({
   active: 'bg-green-500',
   maintenance: 'bg-amber-500',
-  inactive: 'bg-slate-400',
-}[s] ?? 'bg-slate-400');
+  inactive: 'bg-slate-500',
+}[s] ?? 'bg-slate-500');
 
-const condClass = (pct) => pct < 50 ? 'text-red-500' : pct < 80 ? 'text-amber-500' : 'text-green-500';
+const condClass = (pct) => pct < 50 ? 'text-red-800' : pct < 80 ? 'text-amber-800' : 'text-emerald-800';
+const condBar = (pct) => pct < 50 ? 'bg-red-700' : pct < 80 ? 'bg-amber-700' : 'bg-emerald-700';
 
 const importType = ref('machine'); // 'machine' or 'component'
 

@@ -1,28 +1,21 @@
 <template>
   <div
     :class="[
-      'flex flex-col md:flex-row md:items-center md:justify-between flex-wrap gap-4 mt-4',
-      card ? 'bg-white p-6 rounded-2xl border border-slate-200 shadow-sm mt-4' : ''
+      'flex flex-col gap-2 md:flex-row md:items-center md:justify-between',
+      card ? 'panel px-4 py-2.5' : ''
     ]"
   >
-    <!-- Left: Title & Subtitle -->
-    <div>
-      <h1 v-if="title" class="text-xl font-black text-brand-brown">{{ title }}</h1>
-      <p v-if="subtitle" class="text-sm text-slate-500 font-medium mt-0.5">{{ subtitle }}</p>
+    <!-- Kiri: judul & keterangan -->
+    <div class="min-w-0">
+      <h1 v-if="title" class="text-xl font-bold leading-tight text-brand-brown">{{ title }}</h1>
+      <p v-if="subtitle" class="mt-1 text-sm text-slate-600">{{ subtitle }}</p>
       <slot name="title-extra" />
     </div>
 
-    <!-- Right: Badge, Stat, Buttons, or custom slot -->
-    <div v-if="$slots.actions || badge" class="flex items-center gap-3 flex-wrap">
-      <!-- Optional badge/stat chip -->
-      <span
-        v-if="badge"
-        class="text-xs bg-brand-cream text-brand-brown font-bold px-3 py-1.5 rounded-full border border-brand-brown/10 whitespace-nowrap"
-      >
-        {{ badge }}
-      </span>
+    <!-- Kanan: badge, tombol aksi, atau slot kustom -->
+    <div v-if="$slots.actions || badge" class="flex flex-wrap items-center gap-2 md:justify-end">
+      <span v-if="badge" class="badge badge-slate text-sm">{{ badge }}</span>
 
-      <!-- Custom action buttons or content -->
       <slot name="actions" />
     </div>
   </div>

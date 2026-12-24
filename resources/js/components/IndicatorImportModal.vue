@@ -1,128 +1,109 @@
 <template>
-  <div class="fixed inset-0 z-50 flex items-center justify-center">
-    <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" @click="$emit('close')"></div>
-    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-2xl relative z-10 transform transition-all">
-      <div class="px-8 py-6 border-b border-slate-100 flex justify-between items-center">
+  <ModalShell
+    title="Import Indikator Komponen"
+    subtitle="Unggah file Excel untuk mengisi indikator per komponen."
+    size="lg"
+    @close="$emit('close')"
+  >
+    <div class="space-y-3">
+      <!-- Hasil deteksi format -->
+      <div v-if="detectedFormat" class="flex items-start gap-2 rounded-md border px-3 py-2 text-sm" :class="detectedFormat === 'standard' ? 'border-blue-200 bg-blue-50 text-blue-800' : 'border-emerald-200 bg-emerald-50 text-emerald-800'" role="status">
+        <CircleCheck class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <div>
-          <h3 class="text-xl font-semibold text-slate-800">Import Indikator Komponen</h3>
-          <p class="text-sm text-slate-500 mt-1">Upload file Excel untuk mengisi indikator per komponen.</p>
+          <p class="font-semibold">
+            {{ detectedFormat === 'compact-with-machine' ? 'Format ringkas multi-mesin terdeteksi'
+              : detectedFormat === 'compact' ? 'Format ringkas satu mesin terdeteksi'
+              : 'Format standar terdeteksi' }}
+          </p>
+          <p v-if="detectedFormat === 'compact-with-machine'">Kolom Kode Mesin, Nama Komponen, dan teks parameter (<code>Nama: Keterangan</code>) dibaca otomatis.</p>
+          <p v-else-if="detectedFormat === 'compact'">Isi Kode Mesin di bawah, lalu tekan Parse File.</p>
+          <p v-else>Kolom: Kode Mesin, Nama Komponen, Nama Indikator, Deskripsi.</p>
         </div>
-        <button @click="$emit('close')" class="text-slate-400 hover:text-slate-600 p-2 rounded-full hover:bg-slate-100 cursor-pointer">
-          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+      </div>
+
+      <!-- Panduan format: tertutup agar modal tetap pendek -->
+      <details v-else class="rounded-md border border-slate-300 bg-slate-50 text-sm text-slate-800">
+        <summary class="flex min-h-10 cursor-pointer items-center px-3 font-medium pointer-coarse:min-h-11">Format Excel yang didukung</summary>
+        <div class="space-y-1.5 border-t border-slate-200 px-3 py-2">
+          <p><strong>Format A (standar):</strong> Kode Mesin, Nama Komponen, Nama Indikator, Deskripsi Indikator. Satu baris per indikator.</p>
+          <p><strong>Format B (ringkas multi-mesin):</strong> Kode Mesin, Nama Komponen, Parameter. Satu sel berisi teks <code>Nama: Keterangan</code> per baris.</p>
+          <p><strong>Format C (ringkas satu mesin):</strong> Nama Komponen, Parameter. Sama seperti B tanpa kolom Kode Mesin.</p>
+        </div>
+      </details>
+
+      <div>
+        <button type="button" class="btn btn-secondary px-3" @click="downloadTemplate">
+          <Download aria-hidden="true" /> Unduh contoh Excel
         </button>
       </div>
 
-      <div class="p-8 space-y-5 max-h-[65vh] overflow-y-auto">
-
-          <!-- Format detected badge -->
-          <div v-if="detectedFormat === 'compact-with-machine'" class="flex items-start gap-3 bg-green-50 border border-green-200 rounded-xl p-4 text-sm text-green-800">
-            <svg class="w-5 h-5 shrink-0 mt-0.5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            <div>
-              <p class="font-semibold">Format ringkas multi-mesin terdeteksi</p>
-              <p class="text-xs mt-0.5">Kolom <strong>Kode Mesin</strong> + <strong>Nama Komponen</strong> + kolom teks parameter (<code class="bg-green-100 px-1 rounded">Nama: Keterangan</code>). Data langsung diparse otomatis.</p>
-            </div>
-          </div>
-          <div v-else-if="detectedFormat === 'compact'" class="flex items-start gap-3 bg-green-50 border border-green-200 rounded-xl p-4 text-sm text-green-800">
-            <svg class="w-5 h-5 shrink-0 mt-0.5 text-green-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            <div>
-              <p class="font-semibold">Format ringkas terdeteksi otomatis</p>
-              <p class="text-xs mt-0.5">Kolom <strong>Nama Komponen</strong> + kolom teks parameter (<code class="bg-green-100 px-1 rounded">Nama: Keterangan</code>). Isi Kode Mesin di bawah lalu klik <strong>Parse File</strong>.</p>
-            </div>
-          </div>
-          <div v-else-if="detectedFormat === 'standard'" class="flex items-start gap-3 bg-blue-50 border border-blue-200 rounded-xl p-4 text-sm text-blue-800">
-            <svg class="w-5 h-5 shrink-0 mt-0.5 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
-            <div>
-              <p class="font-semibold">Format standar terdeteksi</p>
-              <p class="text-xs mt-0.5">Kolom: Kode Mesin, Nama Komponen, Nama Indikator, Deskripsi.</p>
-            </div>
-          </div>
-          <div v-else class="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800">
-            <div class="flex items-start justify-between gap-4">
-              <div>
-                <p class="font-semibold mb-1">Format Excel yang didukung:</p>
-                <p class="text-xs mb-1"><strong>Format A (Standar):</strong> Kode Mesin · Nama Komponen · Nama Indikator · Deskripsi Indikator — 1 baris per indikator.</p>
-                <p class="text-xs mb-1"><strong>Format B (Ringkas multi-mesin):</strong> Kode Mesin · Nama Komponen · Parameter — 1 sel berisi teks <code class="bg-amber-100 px-1 rounded">Nama: Keterangan</code> per baris.</p>
-                <p class="text-xs"><strong>Format C (Ringkas 1 mesin):</strong> Nama Komponen · Parameter — sama seperti B, tanpa kolom Kode Mesin (isi manual).</p>
-              </div>
-              <button
-                @click="downloadTemplate"
-                type="button"
-                class="shrink-0 flex items-center gap-1.5 bg-white border border-amber-300 hover:bg-amber-100 text-amber-700 text-xs font-bold px-3 py-2 rounded-xl transition-colors"
-              >
-                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
-                Contoh Excel
-              </button>
-            </div>
-          </div>
-
-          <!-- Kode Mesin input: hanya untuk format compact tanpa kode mesin di file -->
-          <div v-if="detectedFormat === 'compact'" class="space-y-1.5">
-            <label class="text-sm font-medium text-slate-700">Kode Mesin <span class="text-red-500">*</span> <span class="text-slate-400 font-normal text-xs">(tidak ditemukan di file, isi manual)</span></label>
-            <div class="flex gap-2">
-              <input v-model="excelMachineCode" type="text" placeholder="e.g. LL-PKG-01"
-                class="flex-1 rounded-xl border border-slate-300 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-700" />
-              <button @click="parseCompactFile" type="button"
-                :disabled="!excelMachineCode.trim()"
-                class="flex items-center gap-1.5 text-sm font-bold text-white bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 px-4 py-2.5 rounded-xl transition-colors shrink-0">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
-                Parse File
-              </button>
-            </div>
-          </div>
-
-          <div class="space-y-1.5">
-            <label class="text-sm font-medium text-slate-700">File Excel (.xlsx / .xls)</label>
-            <input
-              type="file"
-              accept=".xlsx,.xls"
-              @change="handleFile"
-              class="block w-full text-sm text-slate-600 file:mr-4 file:py-2.5 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-semibold file:bg-indigo-50 file:text-indigo-700 hover:file:bg-indigo-100"
-            />
-          </div>
-
-          <div v-if="preview.length > 0" class="space-y-2">
-            <div class="flex items-center justify-between">
-              <label class="text-sm font-medium text-slate-700">Preview Data</label>
-              <span class="text-xs text-slate-500">{{ preview.length }} indikator dari {{ previewGroups }} komponen</span>
-            </div>
-            <div class="border border-slate-200 rounded-xl overflow-hidden max-h-64 overflow-y-auto">
-              <table class="w-full text-sm">
-                <thead class="bg-slate-50 sticky top-0">
-                  <tr>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-slate-600">Kode Mesin</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-slate-600">Komponen</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-slate-600">Indikator</th>
-                    <th class="px-3 py-2 text-left text-xs font-semibold text-slate-600">Deskripsi</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100">
-                  <tr v-for="(item, idx) in preview" :key="idx" class="hover:bg-slate-50">
-                    <td class="px-3 py-2 text-slate-700">{{ item.machine_code }}</td>
-                    <td class="px-3 py-2 text-slate-700">{{ item.component_name }}</td>
-                    <td class="px-3 py-2 font-medium text-slate-800">{{ item.name }}</td>
-                    <td class="px-3 py-2 text-slate-500 text-xs">{{ item.description || '-' }}</td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
+      <!-- Kode mesin: hanya untuk format ringkas tanpa kode mesin di file -->
+      <div v-if="detectedFormat === 'compact'">
+        <label for="ind-code" class="field-label">Kode mesin <span class="text-red-700" aria-hidden="true">*</span> <span class="font-normal text-slate-700">(tidak ada di file, isi manual)</span></label>
+        <div class="flex gap-2">
+          <input id="ind-code" v-model="excelMachineCode" type="text" placeholder="LL-PKG-01" class="field flex-1" autocomplete="off" />
+          <button type="button" class="btn btn-primary shrink-0 px-3" :disabled="!excelMachineCode.trim()" @click="parseCompactFile()">
+            <RefreshCw aria-hidden="true" /> Parse File
+          </button>
+        </div>
       </div>
-      <div class="px-8 py-5 border-t border-slate-100 bg-slate-50 flex justify-end space-x-3 rounded-b-3xl">
-        <button @click="$emit('close')" class="px-5 py-2.5 rounded-xl font-medium text-slate-600 hover:bg-slate-200 transition-colors cursor-pointer">Batal</button>
-        <button @click="submit" :disabled="!canSubmit || importing" class="px-5 py-2.5 rounded-xl font-medium text-white bg-indigo-600 hover:bg-indigo-700 transition-colors shadow-sm cursor-pointer disabled:opacity-70 flex items-center gap-2">
-          <svg v-if="importing" class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-          Import Indikator
-        </button>
+
+      <div>
+        <label for="ind-file" class="field-label">File Excel (.xlsx, .xls)</label>
+        <input
+          id="ind-file"
+          type="file"
+          accept=".xlsx,.xls"
+          class="block w-full text-sm text-slate-800 file:mr-3 file:min-h-10 file:cursor-pointer file:rounded-md file:border file:border-slate-300 file:bg-white file:px-3 file:text-sm file:font-semibold file:text-slate-800 hover:file:bg-slate-50 pointer-coarse:file:min-h-11"
+          @change="handleFile"
+        />
+      </div>
+
+      <div v-if="preview.length > 0">
+        <div class="mb-1.5 flex flex-wrap items-baseline justify-between gap-1">
+          <h3 class="text-sm font-semibold text-slate-900">Pratinjau data</h3>
+          <span class="text-sm text-slate-700">{{ preview.length }} indikator dari {{ previewGroups }} komponen</span>
+        </div>
+        <div class="max-h-56 overflow-auto rounded-md border border-slate-300">
+          <table class="w-full min-w-[34rem] text-left text-sm">
+            <thead class="sticky top-0 bg-slate-100 text-slate-800">
+              <tr>
+                <th scope="col" class="px-3 py-2 font-semibold">Kode Mesin</th>
+                <th scope="col" class="px-3 py-2 font-semibold">Komponen</th>
+                <th scope="col" class="px-3 py-2 font-semibold">Indikator</th>
+                <th scope="col" class="px-3 py-2 font-semibold">Deskripsi</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200">
+              <tr v-for="(item, idx) in preview" :key="idx">
+                <td class="px-3 py-1.5 text-slate-800">{{ item.machine_code }}</td>
+                <td class="px-3 py-1.5 text-slate-800">{{ item.component_name }}</td>
+                <td class="px-3 py-1.5 font-medium text-slate-900">{{ item.name }}</td>
+                <td class="px-3 py-1.5 text-slate-700">{{ item.description || '-' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
-  </div>
+
+    <template #footer>
+      <button type="button" class="btn btn-secondary" @click="$emit('close')">Batal</button>
+      <button type="button" class="btn btn-primary" :disabled="!canSubmit || importing" @click="submit">
+        <Spinner v-if="importing" class="size-4" />
+        Import Indikator
+      </button>
+    </template>
+  </ModalShell>
 </template>
 
 <script setup>
 import { ref, computed } from 'vue';
 import axios from 'axios';
 import { showAlert } from '../composables/useAlert.js';
+import ModalShell from './ModalShell.vue';
+import Spinner from '../../views/components/ui/spinner/Spinner.vue';
+import { CircleCheck, Download, RefreshCw } from 'lucide-vue-next';
 
 const emit = defineEmits(['close', 'imported']);
 

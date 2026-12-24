@@ -1,220 +1,162 @@
 <template>
   <div>
-  <div class="p-6">
-    <div v-if="records.length === 0" class="text-center py-12 text-slate-400 text-sm">
-      Belum ada riwayat pengerjaan.
-    </div>
+    <div class="p-3">
+      <p v-if="records.length === 0" class="py-10 text-center text-sm text-slate-600">
+        Belum ada riwayat pengerjaan.
+      </p>
 
-    <div v-else class="relative border-l-2 border-brand-cream ml-3 space-y-6 pb-4">
-      <div v-for="record in records" :key="record.id" class="relative pl-6">
-        <div class="absolute w-4 h-4 rounded-full bg-brand-brown border-4 border-white left-[-9px] top-1.5 shadow-sm"></div>
-        <div class="bg-slate-50 rounded-xl p-4 border border-slate-100 hover:shadow-md transition-shadow">
-          <div class="flex justify-between items-start mb-2 gap-2">
-            <div>
-              <span class="text-sm font-bold text-slate-800">{{ formatDateTime(record.created_at) }}</span>
-              <p v-if="record.maintenance_date" class="text-[10px] text-slate-400 mt-0.5">Jadwal: {{ formatDateTime(record.maintenance_date) }}</p>
-              <p class="text-xs text-slate-400 mt-0.5">Teknisi: {{ record.technician?.full_name ?? '-' }}</p>
-              <p v-if="record.duration_minutes" class="text-xs text-brand-gradation font-semibold mt-0.5">
-                <span class="inline-block bg-brand-cream px-2 py-0.5 rounded-lg">Durasi: {{ formatDuration(record.duration_minutes) }}</span>
-                <span v-if="record.start_time || record.end_time" class="text-slate-400 font-normal">({{ record.start_time ?? '-' }} - {{ record.end_time ?? '-' }})</span>
-              </p>
-            </div>
-            <div class="flex flex-col items-end gap-1.5 shrink-0">
-              <span class="text-xs font-semibold px-2 py-1 rounded-lg border uppercase tracking-wider" :class="getRecordApprovalState(record).class">
-                {{ getRecordApprovalState(record).label }}
-              </span>
-              <div class="flex items-center gap-1 flex-wrap justify-end">
-                <span v-if="record.is_unscheduled" class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 uppercase tracking-wide">Luar Jadwal</span>
-                <span v-if="record.is_late" class="text-[9px] font-extrabold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-100 uppercase tracking-wide">Terlambat</span>
+      <ol v-else class="relative ml-2 space-y-2.5 border-l-2 border-slate-300 pb-1">
+        <li v-for="record in records" :key="record.id" class="relative pl-5">
+          <span class="absolute -left-[9px] top-3.5 size-4 rounded-full border-4 border-white bg-brand-brown ring-1 ring-slate-300" aria-hidden="true"></span>
+          <article class="rounded-lg border border-slate-200 bg-white p-3">
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+              <div class="min-w-0">
+                <h3 class="text-sm font-bold text-slate-900">{{ formatDateTime(record.created_at) }}</h3>
+                <dl class="mt-1 space-y-0.5 text-sm text-slate-700">
+                  <div v-if="record.maintenance_date" class="flex gap-1.5"><dt class="text-slate-600">Jadwal:</dt><dd>{{ formatDateTime(record.maintenance_date) }}</dd></div>
+                  <div class="flex gap-1.5"><dt class="text-slate-600">Teknisi:</dt><dd class="font-medium">{{ record.technician?.full_name ?? '-' }}</dd></div>
+                  <div v-if="record.duration_minutes" class="flex flex-wrap gap-1.5">
+                    <dt class="text-slate-600">Durasi:</dt>
+                    <dd class="font-medium">{{ formatDuration(record.duration_minutes) }}
+                      <span v-if="record.start_time || record.end_time" class="font-normal text-slate-600">({{ record.start_time ?? '-' }} sampai {{ record.end_time ?? '-' }})</span>
+                    </dd>
+                  </div>
+                </dl>
               </div>
-              <p v-if="record.latest_approval?.decided_at" class="text-[10px] text-slate-400">{{ formatDateTime(record.latest_approval.decided_at) }}</p>
+              <div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:flex-col sm:items-end">
+                <span class="badge" :class="getRecordApprovalState(record).class">
+                  <component :is="getRecordApprovalState(record).icon" class="mr-1 size-3.5" aria-hidden="true" />
+                  {{ getRecordApprovalState(record).label }}
+                </span>
+                <span v-if="record.is_unscheduled" class="badge badge-amber">Luar Jadwal</span>
+                <span v-if="record.is_late" class="badge badge-red">Terlambat</span>
+                <p v-if="record.latest_approval?.decided_at" class="w-full text-xs text-slate-600 sm:text-right">{{ formatDateTime(record.latest_approval.decided_at) }}</p>
+              </div>
             </div>
-          </div>
 
-          <div class="mb-3">
-            <ApprovalProgress
-              v-if="getFlowStepsForRecord(record).length > 0"
-              :flow-steps="getFlowStepsForRecord(record)"
-              v-bind="getRecordProgress(record)"
-            />
-            <span v-else class="text-xs font-semibold px-2 py-1 rounded-lg border bg-amber-100 text-amber-800 border-amber-200">
-              MENUNGGU APPROVAL
-            </span>
-          </div>
-
-          <div class="flex items-center justify-between gap-2">
-            <p class="text-sm text-slate-500 italic">{{ record.notes || 'Tidak ada catatan.' }}</p>
-            <div class="flex items-center gap-3 shrink-0">
-              <button
-                @click="openNotesModal(record)"
-                class="text-amber-600 hover:text-amber-800 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z"/></svg>
-                Lihat Catatan
-              </button>
-              <button
-                v-if="record.actions?.length > 0"
-                @click="openReportModal(record)"
-                class="text-indigo-600 hover:text-indigo-800 text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer"
-              >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-                Lihat Laporan ({{ record.actions.length }})
-              </button>
+            <div class="mt-2">
+              <ApprovalProgress
+                v-if="getFlowStepsForRecord(record).length > 0"
+                :flow-steps="getFlowStepsForRecord(record)"
+                v-bind="getRecordProgress(record)"
+              />
+              <span v-else class="badge badge-amber">Menunggu approval</span>
             </div>
-          </div>
-        </div>
-      </div>
+
+            <div class="mt-2 flex flex-col gap-2 border-t border-slate-200 pt-2 sm:flex-row sm:items-center sm:justify-between">
+              <p class="min-w-0 text-sm text-slate-700" :class="record.notes ? '' : 'italic text-slate-600'">{{ record.notes || 'Tidak ada catatan.' }}</p>
+              <div class="flex shrink-0 flex-wrap gap-2">
+                <button type="button" class="btn btn-secondary btn-sm" @click="openNotesModal(record)">
+                  <MessageSquare aria-hidden="true" />
+                  Catatan approval
+                </button>
+                <button v-if="record.actions?.length > 0" type="button" class="btn btn-secondary btn-sm" @click="openReportModal(record)">
+                  <Eye aria-hidden="true" />
+                  Lihat laporan ({{ record.actions.length }})
+                </button>
+              </div>
+            </div>
+          </article>
+        </li>
+      </ol>
     </div>
-  </div>
 
-  <!-- Action detail modal -->
-  <Teleport to="body">
-    <div v-if="actionModal.show" class="fixed inset-0 z-70 flex items-center justify-center p-4">
-      <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" @click="actionModal.show = false"></div>
-      <div class="bg-white rounded-3xl shadow-2xl w-full max-w-4xl max-h-[85vh] relative z-10 flex flex-col overflow-hidden">
+    <!-- Detail tindakan -->
+    <Teleport to="body">
+      <ModalShell
+        v-if="actionModal.show"
+        title="Detail Laporan"
+        :subtitle="'Tanggal ' + actionModal.date"
+        size="xl"
+        @close="actionModal.show = false"
+      >
+        <p v-if="actionModal.notes" class="mb-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm italic text-slate-700">Catatan: "{{ actionModal.notes }}"</p>
 
-        <!-- Header -->
-        <div class="p-6 border-b border-slate-100 flex items-start justify-between">
-          <div>
-            <h3 class="text-xl font-bold text-slate-800">Detail Laporan</h3>
-            <p class="text-slate-500 text-xs mt-1.5">Tanggal: <span class="font-bold text-slate-700">{{ actionModal.date }}</span></p>
-            <p v-if="actionModal.notes" class="text-xs text-slate-500 mt-2 bg-slate-50 px-3 py-1.5 rounded-xl border border-slate-100 italic">Catatan: "{{ actionModal.notes }}"</p>
-          </div>
-          <button @click="actionModal.show = false" class="p-1.5 rounded-full hover:bg-slate-100 text-slate-400 hover:text-slate-600 transition-colors cursor-pointer shrink-0">
-            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
-        </div>
-
-        <!-- Filters & Search -->
-        <div class="p-6 pb-4 border-b border-slate-50 bg-slate-50/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div class="flex items-center gap-2 flex-wrap">
+        <div class="mb-3 grid gap-3 sm:grid-cols-[1fr_16rem] sm:items-end">
+          <div class="flex flex-wrap gap-2" role="group" aria-label="Jenis tindakan">
             <button
               v-for="tab in actionTabs" :key="tab.value"
+              type="button"
+              class="btn px-3"
+              :class="actionActiveTab === tab.value ? 'btn-primary' : 'btn-secondary'"
+              :aria-pressed="actionActiveTab === tab.value"
               @click="actionActiveTab = tab.value"
-              :class="actionActiveTab === tab.value ? 'bg-indigo-600 text-white shadow-sm' : 'bg-white text-slate-500 border border-slate-200 hover:border-indigo-300'"
-              class="px-3 py-1.5 rounded-lg text-xs font-semibold transition-all cursor-pointer"
-            >
-              {{ tab.label }} ({{ tab.count }})
-            </button>
+            >{{ tab.label }} ({{ tab.count }})</button>
           </div>
-          <div class="relative w-full sm:w-64">
-            <input
-              v-model="actionSearch"
-              type="text"
-              placeholder="Cari nama komponen..."
-              class="w-full rounded-xl border border-slate-200 bg-white pl-9 pr-4 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-indigo-500 text-slate-700 shadow-sm"
-            />
-            <svg class="w-4 h-4 text-slate-400 absolute left-3 top-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>
+          <div>
+            <label for="mh-action-search" class="field-label">Cari komponen</label>
+            <input id="mh-action-search" v-model="actionSearch" type="search" placeholder="Nama komponen" class="field" />
           </div>
         </div>
 
-        <!-- Table -->
-        <div class="flex-1 overflow-y-auto min-h-[200px]">
-          <table class="w-full text-left">
-            <thead class="bg-slate-50 border-b border-slate-100 sticky top-0 z-10">
-              <tr>
-                <th class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-6 py-3">Nama Komponen</th>
-                <th class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Tindakan</th>
-                <th class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Kondisi</th>
-                <th class="text-xs font-semibold text-slate-500 uppercase tracking-wider px-4 py-3">Indikator / Keterangan</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-              <tr v-for="(action, idx) in filteredActions" :key="idx" class="hover:bg-slate-50/50 transition-colors align-top">
-                <td class="px-6 py-3.5">
-                  <span class="text-sm font-semibold text-slate-800">{{ action.component?.name ?? '-' }}</span>
-                </td>
-                <td class="px-4 py-3.5">
-                  <span :class="actionTypeClass(action.action_type)" class="text-[10px] font-semibold px-2.5 py-0.5 rounded-full capitalize">{{ action.action_type }}</span>
-                </td>
-                <td class="px-4 py-3.5">
-                  <div class="flex items-center gap-1.5 text-xs text-slate-600">
-                    <span>{{ action.condition_before_pct ?? '-' }}%</span>
-                    <svg class="w-3.5 h-3.5 text-slate-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"/></svg>
-                    <span class="text-indigo-600 font-bold bg-indigo-50 px-1.5 py-0.5 rounded">{{ action.condition_after_pct ?? '-' }}%</span>
-                  </div>
-                </td>
-                <td class="px-4 py-3.5">
-                  <!-- Indicators list (if any) -->
-                  <div v-if="action.indicator_values && action.indicator_values.length > 0" class="space-y-1.5">
-                    <div
-                      v-for="(iv, ivIdx) in action.indicator_values"
-                      :key="ivIdx"
-                      class="flex items-center gap-2"
-                    >
-                      <span
-                        :class="iv.value
-                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-                          : 'bg-red-50 text-red-700 border-red-200'"
-                        class="text-[10px] font-bold px-2 py-0.5 rounded-md border leading-none shrink-0"
-                      >
-                        {{ iv.value ? 'OK' : 'Tidak OK' }}
-                      </span>
-                      <span class="text-xs text-slate-700 font-medium">{{ iv.indicator?.name ?? '-' }}</span>
-                      <span
-                        v-if="iv.indicator?.description"
-                        class="cursor-pointer shrink-0"
-                        @mouseenter="showTooltip($event, iv.indicator.description)"
-                        @mouseleave="hideTooltip"
-                        @click.stop="toggleTooltip($event, idx, ivIdx, iv.indicator.description)"
-                      >
-                        <svg class="w-3.5 h-3.5 text-slate-400 hover:text-indigo-500 transition-colors" fill="currentColor" viewBox="0 0 20 20">
-                          <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/>
-                        </svg>
-                      </span>
-                    </div>
-                  </div>
-                  <!-- Fallback: description text -->
-                  <span v-else class="text-xs text-slate-500 italic">{{ action.description || '-' }}</span>
-                  <p v-if="action.indicator_values?.length > 0 && action.description" class="text-xs text-slate-400 italic mt-1.5">{{ action.description }}</p>
-                </td>
-              </tr>
-              <tr v-if="filteredActions.length === 0">
-                <td colspan="4" class="text-center py-12 text-slate-400 text-xs">Tidak ada tindakan yang sesuai dengan filter/pencarian.</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+        <ul class="space-y-2">
+          <li v-for="(action, idx) in filteredActions" :key="idx" class="rounded-lg border border-slate-200 p-3">
+            <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+              <span class="min-w-0 flex-1 text-sm font-semibold text-slate-900">{{ action.component?.name ?? '-' }}</span>
+              <span class="badge capitalize" :class="actionTypeClass(action.action_type)">{{ action.action_type }}</span>
+              <span class="flex items-center gap-1.5 text-sm text-slate-700">
+                {{ action.condition_before_pct ?? '-' }}%
+                <ArrowRight class="size-4 text-slate-600" aria-hidden="true" />
+                <span class="rounded-sm bg-brand-cream px-1.5 py-0.5 font-bold text-brand-brown">{{ action.condition_after_pct ?? '-' }}%</span>
+              </span>
+            </div>
+            <ul v-if="action.indicator_values && action.indicator_values.length > 0" class="mt-2 space-y-1.5">
+              <li v-for="(iv, ivIdx) in action.indicator_values" :key="ivIdx" class="flex items-center gap-2">
+                <span class="badge shrink-0" :class="iv.value ? 'badge-green' : 'badge-red'">{{ iv.value ? 'OK' : 'Tidak OK' }}</span>
+                <span class="text-sm text-slate-800">{{ iv.indicator?.name ?? '-' }}</span>
+                <button
+                  v-if="iv.indicator?.description"
+                  type="button"
+                  class="btn btn-ghost btn-icon -my-1.5 size-8 shrink-0 text-slate-600"
+                  :aria-label="'Keterangan indikator ' + (iv.indicator?.name ?? '')"
+                  @mouseenter="showTooltip($event, iv.indicator.description)"
+                  @mouseleave="hideTooltip"
+                  @focus="showTooltip($event, iv.indicator.description)"
+                  @blur="hideTooltip"
+                  @click.stop="toggleTooltip($event, idx, ivIdx, iv.indicator.description)"
+                >
+                  <Info aria-hidden="true" />
+                </button>
+              </li>
+            </ul>
+            <p v-else-if="action.description" class="mt-2 text-sm italic text-slate-700">{{ action.description }}</p>
+            <p v-if="action.indicator_values?.length > 0 && action.description" class="mt-1.5 text-sm italic text-slate-700">{{ action.description }}</p>
+          </li>
+          <li v-if="filteredActions.length === 0" class="py-8 text-center text-sm text-slate-600">Tidak ada tindakan yang sesuai dengan filter atau pencarian.</li>
+        </ul>
 
-        <!-- Footer -->
-        <div class="p-6 border-t border-slate-100 bg-slate-50 flex items-center justify-between gap-4">
-          <span class="text-xs text-slate-500 font-medium">Menampilkan {{ filteredActions.length }} dari {{ actionModal.actions.length }} tindakan</span>
-          <button @click="actionModal.show = false" class="px-4 py-2 bg-white hover:bg-slate-100 border border-slate-200 rounded-xl text-slate-600 text-xs font-semibold transition-colors cursor-pointer shadow-sm">Tutup</button>
-        </div>
+        <template #footer>
+          <span class="mr-auto self-center text-sm text-slate-700">Menampilkan {{ filteredActions.length }} dari {{ actionModal.actions.length }} tindakan</span>
+          <button type="button" class="btn btn-secondary" @click="actionModal.show = false">Tutup</button>
+        </template>
+      </ModalShell>
+    </Teleport>
 
-      </div>
-    </div>
-  </Teleport>
-
-  <Teleport to="body">
-    <div
-      v-if="tooltip.show"
-      class="pointer-events-none fixed z-70 w-56 -translate-x-1/2 rounded-xl bg-slate-800 px-3 py-2 text-[11px] leading-relaxed text-white shadow-xl"
-      :class="tooltip.placement === 'top' ? '-translate-y-full' : ''"
-      :style="{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }"
-    >
-      <p class="mb-0.5 font-bold text-slate-200">Keterangan Indikator</p>
-      <p>{{ tooltip.description }}</p>
+    <Teleport to="body">
       <div
-        class="absolute left-1/2 -translate-x-1/2 border-4 border-transparent"
-        :class="tooltip.placement === 'top' ? 'top-full border-t-slate-800' : 'bottom-full border-b-slate-800'"
-      ></div>
-    </div>
-  </Teleport>
+        v-if="tooltip.show"
+        role="tooltip"
+        class="pointer-events-none fixed z-70 w-56 -translate-x-1/2 rounded-md bg-slate-900 px-3 py-2 text-xs leading-relaxed text-white shadow-lg"
+        :class="tooltip.placement === 'top' ? '-translate-y-full' : ''"
+        :style="{ left: `${tooltip.x}px`, top: `${tooltip.y}px` }"
+      >
+        <p class="mb-0.5 font-bold">Keterangan indikator</p>
+        <p>{{ tooltip.description }}</p>
+      </div>
+    </Teleport>
 
-  <ApprovalDetailModal
-    :show="detailModal.show"
-    :item="detailModal.item"
-    :can-decide="false"
-    @close="detailModal.show = false"
-  />
+    <ApprovalDetailModal
+      :show="detailModal.show"
+      :item="detailModal.item"
+      :can-decide="false"
+      @close="detailModal.show = false"
+    />
 
-  <!-- Approval Notes Modal -->
-  <ApprovalNotesModal
-    :show="notesModal.show"
-    :item="notesModal.item"
-    @close="notesModal.show = false"
-  />
+    <ApprovalNotesModal
+      :show="notesModal.show"
+      :item="notesModal.item"
+      @close="notesModal.show = false"
+    />
   </div>
 </template>
 
@@ -224,6 +166,8 @@ import axios from 'axios';
 import ApprovalProgress from './ApprovalProgress.vue';
 import ApprovalNotesModal from './ApprovalNotesModal.vue';
 import ApprovalDetailModal from './ApprovalDetailModal.vue';
+import ModalShell from './ModalShell.vue';
+import { MessageSquare, Eye, Info, ArrowRight, CircleCheck, CircleX, Clock } from 'lucide-vue-next';
 
 const props = defineProps({
   records: { type: Array, default: () => [] },
@@ -358,11 +302,11 @@ const getFlowStepsForRecord = (record) => {
 const getRecordApprovalState = (record) => {
   const progress = getRecordProgress(record);
   const s = progress.status;
-  if (s === 'approved') return { label: 'DISETUJUI', class: 'bg-green-100 text-green-700 border-green-200' };
-  if (s === 'rejected') return { label: 'DITOLAK', class: 'bg-red-100 text-red-700 border-red-200' };
+  if (s === 'approved') return { label: 'Disetujui', class: 'badge-green', icon: CircleCheck };
+  if (s === 'rejected') return { label: 'Ditolak', class: 'badge-red', icon: CircleX };
   
-  const roleLabel = progress.pendingRole ? ` (${progress.pendingRole.toUpperCase()})` : '';
-  return { label: `MENUNGGU${roleLabel}`, class: 'bg-amber-100 text-amber-700 border-amber-200' };
+  const roleLabel = progress.pendingRole ? ` (${progress.pendingRole})` : '';
+  return { label: `Menunggu${roleLabel}`, class: 'badge-amber', icon: Clock };
 };
 
 const getRecordProgress = (record) => {
@@ -395,12 +339,12 @@ const formatDuration = (minutes) => {
 
 const actionTypeClass = (type) => {
   const map = {
-    replace:   'bg-red-100 text-red-700',
-    repair:    'bg-orange-100 text-orange-700',
-    inspect:   'bg-blue-100 text-blue-700',
-    clean:     'bg-teal-100 text-teal-700',
-    lubricate: 'bg-purple-100 text-purple-700',
+    replace:   'badge-red',
+    repair:    'badge-amber',
+    inspect:   'badge-blue',
+    clean:     'badge-green',
+    lubricate: 'badge-slate',
   };
-  return map[type] || 'bg-slate-100 text-slate-700';
+  return map[type] || 'badge-slate';
 };
 </script>

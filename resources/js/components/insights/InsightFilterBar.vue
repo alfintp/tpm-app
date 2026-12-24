@@ -1,32 +1,23 @@
 <template>
   <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Filter periode dan kota">
-    <div class="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5">
-      <CalendarDays class="h-3.5 w-3.5 text-slate-400" />
+    <div class="relative">
+      <CalendarDays class="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-600" aria-hidden="true" />
       <select
         :value="filters.month"
         @change="setMonth($event.target.value)"
-        class="cursor-pointer bg-transparent text-xs font-semibold text-slate-700 focus:outline-none"
+        class="field w-auto pl-9"
         aria-label="Bulan"
       >
         <option v-for="m in months" :key="m.value" :value="m.value">{{ m.label }}</option>
       </select>
     </div>
 
-    <select
-      v-model="filters.week"
-      class="cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-brown/30"
-      aria-label="Minggu"
-    >
+    <select v-model="filters.week" class="field w-auto" aria-label="Minggu">
       <option value="">Sebulan penuh</option>
       <option v-for="w in weeks" :key="w.value" :value="w.value">Minggu {{ w.label }}</option>
     </select>
 
-    <select
-      v-if="hasBothCities"
-      v-model="filters.kota"
-      class="cursor-pointer rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-brown/30"
-      aria-label="Kota"
-    >
+    <select v-if="hasBothCities" v-model="filters.kota" class="field w-auto" aria-label="Kota">
       <option value="both">Semua kota</option>
       <option value="sby">Surabaya</option>
       <option value="pasuruan">Pasuruan</option>

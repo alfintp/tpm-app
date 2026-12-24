@@ -1,23 +1,29 @@
 <template>
-  <div class="w-full max-w-5xl mx-auto space-y-6">
+  <div class="space-y-4">
     <!-- Header -->
     <PageHeader
-    title="Log Aktifitas Sistem"
-      subtitle="Memantau seluruh jejak riwayat aktivitas dan tindakan pengguna di dalam sistem"
+      title="Log Aktifitas Sistem"
       :badge="!loading ? `${filteredLogs.length} Log Ditemukan` : ''"
     />
 
-    <!-- Search & Filter Controls -->
-    <div class="flex flex-col lg:flex-row gap-4 lg:items-center justify-between bg-white p-4 rounded-2xl border border-slate-100 shadow-sm">
-      <SearchInput
-        v-model="search"
-        placeholder="Cari aktivitas..."
-        wrapper-class="lg:max-w-xs"
-      />
-      <FilterTabs v-model="activeTypeFilter" :tabs="logTypes" />
+    <!-- Pencarian & filter kategori -->
+    <div class="panel space-y-3 p-4">
+      <div>
+        <label for="log-search" class="field-label">Cari log</label>
+        <SearchInput
+          input-id="log-search"
+          v-model="search"
+          placeholder="Aktivitas, pengguna, detail, atau IP..."
+          wrapper-class="lg:max-w-md"
+        />
+      </div>
+      <div>
+        <span class="field-label" id="log-category-label">Kategori</span>
+        <FilterTabs v-model="activeTypeFilter" :tabs="logTypes" aria-labelledby="log-category-label" />
+      </div>
     </div>
 
-    <!-- Logs Table -->
+    <!-- Tabel log -->
     <DataTable
       :columns="columns"
       :rows="paginatedLogs"
@@ -26,51 +32,46 @@
       loading-subtext="Mengambil data aman dari server"
       empty-title="Tidak ada log ditemukan"
       empty-subtext="Coba sesuaikan kata kunci pencarian atau ganti filter kategori."
-      min-width="min-w-[950px]"
-      :paginate="false"
+      min-width="min-w-[720px]"
+      mobile-cards
+      :paginate="true"
+      :current-page="currentPage"
+      :total-rows="filteredLogs.length"
+      :per-page="perPage"
+      :show-per-page-selector="true"
+      :per-page-options="[10, 20, 30, 50, 100]"
+      @update:current-page="currentPage = $event"
+      @update:per-page="perPage = $event"
     >
       <!-- Kolom: Waktu -->
       <template #cell-created_at="{ row }">
-        <p class="font-semibold text-slate-800 text-sm">{{ formatDateTime(row.created_at).date }}</p>
-        <p class="text-xs text-slate-400 font-medium mt-0.5">{{ formatDateTime(row.created_at).time }} WIB</p>
+        <p class="text-sm font-semibold text-slate-900">{{ formatDateTime(row.created_at).date }}</p>
+        <p class="mt-0.5 text-xs text-slate-600">{{ formatDateTime(row.created_at).time }} WIB</p>
       </template>
 
       <!-- Kolom: Pengguna -->
       <template #cell-user_fullname="{ row }">
-        <div class="flex items-center">
-          <div class="h-8 w-8 rounded-full bg-gradient-to-tr from-brand-brown to-brand-gradation text-brand-cream flex items-center justify-center font-bold text-xs shadow-inner uppercase flex-shrink-0">
+        <div class="flex items-center gap-3">
+          <div class="flex size-9 shrink-0 items-center justify-center rounded-full bg-brand-brown text-xs font-bold uppercase text-brand-cream" aria-hidden="true">
             {{ getInitials(row.user_fullname) }}
           </div>
-          <div class="ml-3">
-            <p class="text-sm font-bold text-slate-800">{{ row.user_fullname }}</p>
-            <p class="text-[10px] text-slate-400 font-semibold uppercase mt-0.5">Role: {{ row.user?.role ?? 'Guest/System' }}</p>
+          <div class="min-w-0">
+            <p class="truncate text-sm font-semibold text-slate-900">{{ row.user_fullname }}</p>
+            <p class="text-xs text-slate-600">Role: {{ row.user?.role ?? 'Guest/System' }}</p>
           </div>
         </div>
       </template>
 
       <!-- Kolom: Aktivitas -->
       <template #cell-activity="{ row }">
-        <span :class="getActivityTheme(row.activity)" class="inline-flex items-center px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider whitespace-nowrap">
-          {{ row.activity }}
-        </span>
+        <span :class="getActivityTheme(row.activity)" class="badge">{{ row.activity }}</span>
       </template>
 
       <!-- Kolom: Detail Tindakan -->
       <template #cell-details="{ row }">
-        <p class="font-medium text-slate-700 leading-relaxed break-words line-clamp-3 text-sm" :title="row.details ?? '-'">{{ row.details ?? '-' }}</p>
+        <p class="line-clamp-3 break-words text-sm leading-relaxed text-slate-800" :title="row.details ?? '-'">{{ row.details ?? '-' }}</p>
       </template>
-
     </DataTable>
-
-    <!-- Pagination -->
-    <TablePagination
-      v-if="!loading"
-      v-model="currentPage"
-      :total="filteredLogs.length"
-      v-model:per-page="perPage"
-      :show-per-page-selector="true"
-      :per-page-options="[10, 20, 30, 50, 100]"
-    />
   </div>
 </template>
 
@@ -82,7 +83,6 @@ import PageHeader from '../components/PageHeader.vue';
 import SearchInput from '../components/SearchInput.vue';
 import FilterTabs from '../components/FilterTabs.vue';
 import DataTable from '../components/DataTable.vue';
-import TablePagination from '../components/TablePagination.vue';
 
 const props = defineProps({
   initialLogs: {
@@ -103,7 +103,7 @@ const columns = [
   { key: 'created_at',   label: 'Waktu',           width: 'w-[15%]', cellClass: 'whitespace-nowrap' },
   { key: 'user_fullname', label: 'Pengguna',         width: 'w-[18%]' },
   { key: 'activity',    label: 'Aktivitas',         width: 'w-[20%]', cellClass: 'whitespace-nowrap' },
-  { key: 'details',     label: 'Detail Tindakan',   width: 'w-[40%]', cellClass: 'max-w-0 whitespace-normal' },
+  { key: 'details',     label: 'Detail Tindakan',   width: 'w-[40%]', cellClass: 'max-w-0 whitespace-normal', cardFull: true },
 ];
 
 const logTypes = [
@@ -185,22 +185,22 @@ const getActivityTheme = (activity) => {
   const text = activity.toLowerCase();
   
   if (text.includes('pendaftaran') || text.includes('tambah')) {
-    return 'bg-green-50 text-green-700 border border-green-200/50';
+    return 'badge-green';
   }
   if (text.includes('hapus') || text.includes('delete') || text.includes('rejected')) {
-    return 'bg-red-50 text-red-700 border border-red-200/50';
+    return 'badge-red';
   }
   if (text.includes('edit') || text.includes('ubah') || text.includes('update')) {
-    return 'bg-blue-50 text-blue-700 border border-blue-200/50';
+    return 'badge-blue';
   }
   if (text.includes('login') || text.includes('logout')) {
-    return 'bg-slate-50 text-slate-700 border border-slate-200/50';
+    return 'badge-slate';
   }
   if (text.includes('kirim') || text.includes('decision') || text.includes('approved')) {
-    return 'bg-indigo-50 text-indigo-700 border border-indigo-200/50';
+    return 'badge-blue';
   }
   
-  return 'bg-slate-50 text-slate-600 border border-slate-100';
+  return 'badge-slate';
 };
 
 watch([search, activeTypeFilter, perPage], () => { currentPage.value = 1; });

@@ -1,88 +1,72 @@
 <template>
-  <teleport to="body">
-    <transition
-      enter-active-class="transition ease-out duration-200"
-      enter-from-class="opacity-0"
-      enter-to-class="opacity-100"
-      leave-active-class="transition ease-in duration-150"
-      leave-from-class="opacity-100"
-      leave-to-class="opacity-0"
-    >
-      <div
-        v-if="show"
-        class="fixed inset-0 bg-black/50 z-60 flex items-center justify-center p-4"
-        @click.self="emit('close')"
+  <Teleport to="body">
+    <ModalShell v-if="show" :title="title" size="xl" @close="emit('close')">
+      <DataTable
+        v-if="mode === 'records'"
+        :columns="recordColumns"
+        :rows="records"
+        empty-title="Tidak ada data"
+        empty-subtext="Belum ada laporan yang cocok dengan kotak yang dipilih."
+        min-width="min-w-[680px]"
+        mobile-cards
+        :paginate="false"
       >
-        <div class="bg-white rounded-2xl shadow-xl w-full max-w-3xl max-h-[80vh] flex flex-col">
-          <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between gap-4">
-            <h3 class="text-base font-bold text-slate-800">{{ title }}</h3>
-            <button @click="emit('close')" class="text-slate-400 hover:text-slate-600 cursor-pointer p-1 rounded-lg hover:bg-slate-100">
-              <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-            </button>
-          </div>
+        <template #cell-machine_name="{ row }">
+          <span class="text-sm font-semibold text-slate-900">{{ row.machine_name ?? '-' }}</span>
+        </template>
+        <template #cell-maintenance_date="{ row }">
+          <span class="whitespace-nowrap text-sm text-slate-900">{{ formatDate(row.maintenance_date) }}</span>
+        </template>
+        <template #cell-technician_name="{ row }">
+          <span class="text-sm text-slate-800">{{ row.technician_name ?? '-' }}</span>
+        </template>
+        <template #cell-status="{ row }">
+          <span class="badge" :class="statusClass(row)">{{ statusLabel(row) }}</span>
+        </template>
+        <template #cell-notes="{ row }">
+          <span class="text-sm text-slate-700">{{ row.notes || '-' }}</span>
+        </template>
+      </DataTable>
 
-          <div class="p-6 overflow-y-auto">
-            <div v-if="mode === 'records'">
-              <div v-if="!records.length" class="text-center text-slate-400 py-8 text-sm">Tidak ada data.</div>
-              <div v-else class="overflow-x-auto rounded-xl border border-slate-100">
-                <table class="w-full text-left text-xs border-collapse">
-                  <thead class="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider">
-                    <tr>
-                      <th v-if="showMachine" class="px-4 py-3">Mesin</th>
-                      <th class="px-4 py-3">Tanggal</th>
-                      <th class="px-4 py-3">Teknisi</th>
-                      <th class="px-4 py-3">Status</th>
-                      <th class="px-4 py-3">Catatan</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-100">
-                    <tr v-for="(record, idx) in records" :key="idx" class="hover:bg-slate-50/60">
-                      <td v-if="showMachine" class="px-4 py-3 font-medium text-slate-700">{{ record.machine_name ?? '-' }}</td>
-                      <td class="px-4 py-3 whitespace-nowrap text-slate-700">{{ formatDate(record.maintenance_date) }}</td>
-                      <td class="px-4 py-3 whitespace-nowrap text-slate-600">{{ record.technician_name ?? '-' }}</td>
-                      <td class="px-4 py-3 whitespace-nowrap">
-                        <span class="font-bold px-2 py-0.5 rounded border" :class="statusClass(record)">{{ statusLabel(record) }}</span>
-                      </td>
-                      <td class="px-4 py-3 text-slate-500 italic">{{ record.notes || '-' }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
+      <DataTable
+        v-else-if="mode === 'replacements'"
+        :columns="replacementColumns"
+        :rows="replacements"
+        empty-title="Tidak ada penggantian komponen"
+        empty-subtext="Belum ada komponen yang diganti pada periode ini."
+        min-width="min-w-[680px]"
+        mobile-cards
+        :paginate="false"
+      >
+        <template #cell-machine_name="{ row }">
+          <span class="text-sm font-semibold text-slate-900">{{ row.machine_name ?? '-' }}</span>
+        </template>
+        <template #cell-date="{ row }">
+          <span class="whitespace-nowrap text-sm text-slate-900">{{ formatDate(row.date) }}</span>
+        </template>
+        <template #cell-component="{ row }">
+          <span class="text-sm font-semibold text-slate-800">{{ row.component ?? '-' }}</span>
+        </template>
+        <template #cell-technician="{ row }">
+          <span class="text-sm text-slate-800">{{ row.technician ?? '-' }}</span>
+        </template>
+        <template #cell-notes="{ row }">
+          <span class="text-sm text-slate-700">{{ row.notes || '-' }}</span>
+        </template>
+      </DataTable>
 
-            <div v-else-if="mode === 'replacements'">
-              <div v-if="!replacements.length" class="text-center text-slate-400 py-8 text-sm">Tidak ada data penggantian komponen.</div>
-              <div v-else class="overflow-x-auto rounded-xl border border-slate-100">
-                <table class="w-full text-left text-xs border-collapse">
-                  <thead class="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider">
-                    <tr>
-                      <th v-if="showMachine" class="px-4 py-3">Mesin</th>
-                      <th class="px-4 py-3">Tanggal</th>
-                      <th class="px-4 py-3">Komponen</th>
-                      <th class="px-4 py-3">Teknisi</th>
-                      <th class="px-4 py-3">Catatan</th>
-                    </tr>
-                  </thead>
-                  <tbody class="divide-y divide-slate-100">
-                    <tr v-for="(item, idx) in replacements" :key="idx" class="hover:bg-slate-50/60">
-                      <td v-if="showMachine" class="px-4 py-3 font-medium text-slate-700">{{ item.machine_name ?? '-' }}</td>
-                      <td class="px-4 py-3 whitespace-nowrap text-slate-700">{{ formatDate(item.date) }}</td>
-                      <td class="px-4 py-3 font-medium text-slate-700">{{ item.component ?? '-' }}</td>
-                      <td class="px-4 py-3 whitespace-nowrap text-slate-600">{{ item.technician ?? '-' }}</td>
-                      <td class="px-4 py-3 text-slate-500 italic">{{ item.notes || '-' }}</td>
-                    </tr>
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </transition>
-  </teleport>
+      <template #footer>
+        <button type="button" class="btn btn-secondary" @click="emit('close')">Tutup</button>
+      </template>
+    </ModalShell>
+  </Teleport>
 </template>
 
 <script setup>
+import { computed } from 'vue';
+import ModalShell from './ModalShell.vue';
+import DataTable from './DataTable.vue';
+
 const props = defineProps({
   show: { type: Boolean, default: false },
   title: { type: String, default: '' },
@@ -93,6 +77,22 @@ const props = defineProps({
 });
 
 const emit = defineEmits(['close']);
+
+const recordColumns = computed(() => [
+  { key: 'machine_name', label: 'Mesin', show: props.showMachine },
+  { key: 'maintenance_date', label: 'Tanggal' },
+  { key: 'technician_name', label: 'Teknisi' },
+  { key: 'status', label: 'Status' },
+  { key: 'notes', label: 'Catatan', cardFull: true },
+]);
+
+const replacementColumns = computed(() => [
+  { key: 'machine_name', label: 'Mesin', show: props.showMachine },
+  { key: 'date', label: 'Tanggal' },
+  { key: 'component', label: 'Komponen' },
+  { key: 'technician', label: 'Teknisi' },
+  { key: 'notes', label: 'Catatan', cardFull: true },
+]);
 
 const formatDate = (d) => {
   if (!d) return '-';
@@ -110,12 +110,12 @@ const statusLabel = (record) => {
 };
 
 const statusClass = (record) => {
-  if (record.status === 'no_report') return 'bg-slate-100 text-slate-500 border-slate-200';
-  if (record.status === 'approved') return 'bg-green-50 text-green-700 border-green-100';
-  if (record.status === 'rejected') return 'bg-red-50 text-red-700 border-red-100';
-  if (record.status === 'pending') return 'bg-amber-50 text-amber-700 border-amber-100';
-  if (record.is_unscheduled) return 'bg-indigo-50 text-indigo-700 border-indigo-100';
-  if (record.is_late) return 'bg-rose-50 text-rose-700 border-rose-100';
-  return 'bg-emerald-50 text-emerald-700 border-emerald-100';
+  if (record.status === 'no_report') return 'badge-slate';
+  if (record.status === 'approved') return 'badge-green';
+  if (record.status === 'rejected') return 'badge-red';
+  if (record.status === 'pending') return 'badge-amber';
+  if (record.is_unscheduled) return 'border-blue-200 bg-blue-50 text-blue-800';
+  if (record.is_late) return 'border-rose-200 bg-rose-50 text-rose-800';
+  return 'badge-green';
 };
 </script>

@@ -1,46 +1,38 @@
 <template>
-  <div class="space-y-5">
-    <!-- Month selector -->
-    <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-      <div>
-        <h3 class="text-base font-bold text-slate-800 flex items-center gap-2">
-          <svg class="w-5 h-5 text-brand-brown" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
-          Laporan Maintenance {{ reportTitle }}
-        </h3>
-        <p class="text-xs text-slate-500 mt-0.5">Ringkasan laporan dari seluruh mesin untuk {{ periodName }}.</p>
+  <div class="space-y-4">
+    <!-- Periode dan aksi -->
+    <div class="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div class="min-w-0">
+        <h2 class="text-lg font-semibold text-slate-900">Laporan Maintenance {{ reportTitle }}</h2>
+        <p class="mt-0.5 text-sm text-slate-700">Ringkasan laporan dari seluruh mesin untuk {{ periodName }}.</p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          v-if="canSeeSummary"
-          @click="showRecap = true"
-          class="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-brand-brown px-4 py-2.5 text-xs font-bold text-white shadow-sm transition-opacity hover:opacity-90"
-        >
-          <svg class="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+        <InsightFilterBar />
+        <button v-if="canSeeSummary" type="button" class="btn btn-primary" @click="showRecap = true">
+          <FileText aria-hidden="true" />
           Buat Rekap
         </button>
-        <InsightFilterBar />
       </div>
     </div>
 
-    <!-- Top stats -->
-    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-3">
-      <div
-        v-for="box in statBoxes"
-        :key="box.key"
-        @click="openStat(box.key)"
-        class="bg-white rounded-2xl border border-slate-100 shadow-sm p-3 cursor-pointer transition-all hover:shadow-md active:scale-95 relative overflow-hidden group"
-        :class="[activeStatFilter === box.key ? 'ring-2 ring-offset-2 ' + box.ringColor : 'hover:border-slate-200']"
-      >
-        <p class="text-[10px] font-bold uppercase tracking-wider mb-1 truncate" :class="box.labelClass">{{ box.label }}</p>
-        <div v-if="refreshing" class="h-6 w-12 rounded-md bg-slate-200/80 animate-pulse"></div>
-        <p v-else class="text-xl font-bold" :class="box.valueClass">{{ box.value }}</p>
-        <div
-          class="absolute bottom-0 left-0 h-1 transition-all duration-300"
-          :class="[box.barBg, activeStatFilter === box.key ? 'w-full' : 'w-0 group-hover:w-full']"
-        ></div>
-      </div>
-    </div>
+    <!-- Ringkasan: baris atas = pengecekan komponen, baris bawah = ketepatan waktu dan penggantian. Tiap kotak menyaring daftar mesin. -->
+    <ul class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Ringkasan laporan, ketuk untuk menyaring daftar mesin">
+      <li v-for="box in statBoxes" :key="box.key">
+        <button
+          type="button"
+          class="relative flex min-h-20 w-full flex-col items-start rounded-lg border p-3 text-left transition-colors hover:brightness-95"
+          :class="[box.tone.box, activeStatFilter === box.key ? box.tone.active : '']"
+          :aria-pressed="box.key === 'replacement' ? undefined : activeStatFilter === box.key"
+          @click="openStat(box.key)"
+        >
+          <span class="pr-5 text-sm font-medium" :class="box.tone.label">{{ box.label }}</span>
+          <span v-if="refreshing" class="mt-1.5 block h-7 w-14 animate-pulse rounded bg-slate-300/60" aria-hidden="true"></span>
+          <span v-else class="mt-1 text-2xl font-bold leading-none" :class="box.tone.value">{{ box.value }}</span>
+          <Check v-if="activeStatFilter === box.key" class="absolute right-2 top-2 size-4" :class="box.tone.label" aria-hidden="true" />
+          <ChevronRight v-else-if="box.key === 'replacement'" class="absolute right-2 top-2 size-4" :class="box.tone.label" aria-hidden="true" />
+        </button>
+      </li>
+    </ul>
 
     <ReportStatModal
       :show="statModal.show"
@@ -58,118 +50,129 @@
       @close="summaryModal.show = false"
     />
 
-    <!-- Charts + extra info -->
-    
+    <!-- Detail per mesin -->
+    <section class="panel" aria-labelledby="detail-mesin-title">
+      <header class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-4 py-3">
+        <h3 id="detail-mesin-title" class="flex items-center gap-2 text-base font-semibold text-slate-900">
+          <ClipboardList class="size-5 shrink-0 text-brand-gradation" aria-hidden="true" />
+          Detail per Mesin
+        </h3>
+        <p v-if="!refreshing" class="text-sm text-slate-700" aria-live="polite">
+          <span class="font-semibold text-slate-900">{{ machineRows.length }}</span> mesin
+        </p>
+      </header>
 
-    <!-- Detail per mesin: kartu (menggantikan tabel) -->
-    <div class="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
-      <!-- Satu baris: judul, pencarian & lokasi, dan chip masalah -->
-      <div class="p-4 border-b border-slate-100 flex flex-wrap items-center gap-3">
-        <div class="contents">
-          <div class="flex items-center gap-2 flex-wrap">
-            <h4 class="text-sm font-bold text-slate-800 flex items-center gap-2">
-              <span class="w-7 h-7 rounded-lg bg-brand-cream text-brand-brown flex items-center justify-center">
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6 4h6"/></svg>
-              </span>
-              Detail per Mesin
-              <span v-if="!refreshing" class="text-xs font-semibold text-slate-400">{{ machineRows.length }} mesin</span>
-            </h4>
-          </div>
-          <DashboardFilters
-            v-model:search="search"
-            v-model:location="location"
-            :selected-location="selectedLocation"
-            :locations="locations"
-            :has-both-cities="false"
-            :show-sort="false"
-            @select-location="$emit('select-location', $event)"
-            @clear-location="$emit('clear-location')"
-          />
-        </div>
-        <div class="flex flex-wrap gap-2">
+      <div class="space-y-3 border-b border-slate-200 p-4">
+        <DashboardFilters
+          id-prefix="dash-report"
+          v-model:search="search"
+          v-model:location="location"
+          :selected-location="selectedLocation"
+          :locations="locations"
+          :has-both-cities="false"
+          :show-sort="false"
+          @select-location="$emit('select-location', $event)"
+          @clear-location="$emit('clear-location')"
+        />
+        <div role="group" aria-label="Saring berdasarkan masalah" class="flex flex-wrap items-center gap-2">
+          <span class="text-sm font-medium text-slate-700">Masalah:</span>
           <button
             v-for="filter in issueFilters"
             :key="filter.key"
+            type="button"
+            class="btn px-3"
+            :class="activeIssueFilters.includes(filter.key) ? filter.activeClass : 'btn-secondary'"
+            :aria-pressed="activeIssueFilters.includes(filter.key)"
             @click="toggleIssueFilter(filter.key)"
-            class="text-[11px] font-bold px-3 py-1.5 rounded-full border transition-colors cursor-pointer"
-            :class="activeIssueFilters.includes(filter.key) ? filter.activeClass : 'bg-white text-slate-500 border-slate-200 hover:border-slate-300'"
           >
+            <Check v-if="activeIssueFilters.includes(filter.key)" aria-hidden="true" />
             {{ filter.label }}
           </button>
+          <button
+            v-if="activeStatFilter"
+            type="button"
+            class="btn btn-ghost px-3 underline"
+            @click="activeStatFilter = null"
+          >Hapus filter ringkasan</button>
         </div>
       </div>
 
-      <div v-if="refreshing" class="p-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <div v-for="i in 6" :key="i" class="h-44 rounded-2xl bg-slate-100 animate-pulse"></div>
+      <div v-if="refreshing" class="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-4 p-4" role="status" aria-live="polite">
+        <span class="sr-only">Memuat laporan bulan terpilih</span>
+        <div v-for="i in 6" :key="i" class="h-52 animate-pulse rounded-lg bg-slate-100"></div>
       </div>
 
-      <div v-else-if="machineRows.length === 0" class="text-center py-12 text-slate-400 text-sm">
-        Tidak ada laporan untuk bulan ini.
+      <div v-else-if="machineRows.length === 0" class="px-4 py-12 text-center">
+        <SearchX class="mx-auto size-8 text-slate-500" aria-hidden="true" />
+        <p class="mt-3 text-base font-semibold text-slate-900">Tidak ada laporan untuk periode ini</p>
+        <p class="mt-1 text-sm text-slate-600">Ganti bulan atau minggu, atau hapus filter masalah di atas.</p>
       </div>
 
-      <div v-else class="p-5 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <article
-          v-for="row in paginatedMachineRows"
-          :key="row.machine.id"
-          class="group relative flex flex-col rounded-2xl border border-slate-100 bg-white p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:border-slate-200 hover:shadow-md"
-        >
-          <!-- Kepala kartu: nama, lokasi, kondisi -->
-          <div class="flex items-start justify-between gap-3">
-            <div class="min-w-0">
-              <button
-                class="block max-w-full truncate text-left text-sm font-bold text-slate-800 hover:text-indigo-700 cursor-pointer"
-                @click="router.visit(`/machine/${row.machine.id}`)"
-              >{{ row.machine.name }}</button>
-              <p class="mt-0.5 truncate text-[11px] text-slate-400">{{ row.machine.location ?? '-' }}</p>
+      <ul v-else class="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-4 p-4">
+        <li v-for="row in paginatedMachineRows" :key="row.machine.id" class="min-w-0">
+          <article class="flex h-full flex-col rounded-lg border border-slate-200 bg-white p-4">
+            <!-- Kepala kartu: nama, lokasi, kondisi -->
+            <div class="flex items-start justify-between gap-3">
+              <div class="min-w-0">
+                <h4 class="text-base font-semibold leading-snug">
+                  <button
+                    type="button"
+                    class="block max-w-full truncate text-left text-slate-900 hover:text-brand-gradation hover:underline"
+                    @click="router.visit(`/machine/${row.machine.id}`)"
+                  >{{ row.machine.name }}</button>
+                </h4>
+                <p class="mt-0.5 flex min-w-0 items-center gap-1.5 text-sm text-slate-700">
+                  <MapPin class="size-4 shrink-0 text-slate-600" aria-hidden="true" />
+                  <span class="truncate">{{ row.machine.location ?? '-' }}</span>
+                </p>
+              </div>
+              <div class="shrink-0 text-right">
+                <p class="text-xl font-bold leading-none" :class="getColorTheme(row.machine.condition_pct).textClass">{{ row.machine.condition_pct ?? 0 }}%</p>
+                <p class="mt-1 text-xs text-slate-700">kondisi</p>
+              </div>
             </div>
-            <div class="shrink-0 text-right">
-              <span class="text-lg font-bold leading-none" :class="getColorTheme(row.machine.condition_pct).textClass">{{ row.machine.condition_pct ?? 0 }}%</span>
-              <p class="text-[10px] text-slate-400">kondisi</p>
+
+            <!-- Metrik -->
+            <div class="mt-4 grid grid-cols-2 gap-2">
+              <div class="rounded-md bg-slate-100 px-3 py-2">
+                <p class="text-xs font-medium text-slate-700">Laporan</p>
+                <p class="text-lg font-bold text-slate-900">{{ row.total }}</p>
+              </div>
+              <div class="rounded-md bg-slate-100 px-3 py-2">
+                <p class="text-xs font-medium text-slate-700">Komponen dicek</p>
+                <p class="text-lg font-bold text-slate-900">{{ row.checked }}<span class="text-sm font-semibold text-slate-700">/{{ row.totalComponents }}</span></p>
+              </div>
             </div>
-          </div>
-
-          <!-- Metrik -->
-          <div class="mt-4 grid grid-cols-2 gap-3">
-            <div class="rounded-xl bg-slate-50 px-3 py-2">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Laporan</p>
-              <p class="text-base font-bold text-slate-800">{{ row.total }}</p>
+            <div class="mt-2 h-2 w-full overflow-hidden rounded-sm bg-slate-200" role="img" :aria-label="`${row.checked} dari ${row.totalComponents} komponen sudah dicek`">
+              <div class="h-full rounded-sm transition-[width]" :class="row.checkBarClass" :style="{ width: row.checkPct + '%' }"></div>
             </div>
-            <div class="rounded-xl bg-slate-50 px-3 py-2">
-              <p class="text-[10px] font-bold uppercase tracking-wider text-slate-400">Komponen</p>
-              <p class="text-base font-bold text-slate-800">{{ row.checked }}<span class="text-xs font-semibold text-slate-400">/{{ row.totalComponents }}</span></p>
+
+            <!-- Status approval -->
+            <div class="mt-3 flex min-h-6 flex-wrap items-center gap-1.5">
+              <span v-if="row.approved" class="badge badge-green">{{ row.approved }} disetujui</span>
+              <span v-if="row.pending" class="badge badge-amber">{{ row.pending }} menunggu</span>
+              <span v-if="row.rejected" class="badge badge-red">{{ row.rejected }} ditolak</span>
+              <span v-if="!row.approved && !row.pending && !row.rejected" class="text-sm text-slate-600">Belum ada approval</span>
             </div>
-          </div>
-          <div class="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-100">
-            <div class="h-full rounded-full transition-all" :class="row.checkBarClass" :style="{ width: row.checkPct + '%' }"></div>
-          </div>
 
-          <!-- Status approval -->
-          <div class="mt-3 flex flex-wrap items-center gap-1.5 min-h-6">
-            <span v-if="row.approved" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-50 text-green-700 border border-green-100">{{ row.approved }} disetujui</span>
-            <span v-if="row.pending" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-100">{{ row.pending }} menunggu</span>
-            <span v-if="row.rejected" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-50 text-red-700 border border-red-100">{{ row.rejected }} ditolak</span>
-            <span v-if="!row.approved && !row.pending && !row.rejected" class="text-[11px] text-slate-400">Belum ada approval</span>
-          </div>
+            <!-- Masalah -->
+            <div v-if="row.issues.length" class="mt-2 flex flex-wrap gap-1.5">
+              <span v-for="(issue, idx) in row.issues" :key="idx" class="badge" :class="issue.class">{{ issue.label }}</span>
+            </div>
 
-          <!-- Masalah -->
-          <div class="mt-2 flex flex-wrap gap-1 min-h-6">
-            <span v-for="(issue, idx) in row.issues" :key="idx" :class="issue.class">{{ issue.label }}</span>
-          </div>
-
-          <!-- Aksi -->
-          <div class="mt-auto pt-3">
-            <button
-              @click="openSummary(row.machine)"
-              class="w-full flex items-center justify-center gap-1.5 rounded-xl border border-indigo-100 bg-indigo-50/60 py-2 text-xs font-bold text-indigo-600 transition-colors hover:bg-indigo-100 cursor-pointer"
-            >
-              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/></svg>
-              Lihat detail
-            </button>
-          </div>
-        </article>
-      </div>
+            <!-- Aksi -->
+            <div class="mt-auto pt-4">
+              <button type="button" class="btn btn-secondary w-full" @click="openSummary(row.machine)">
+                <Eye aria-hidden="true" />
+                Lihat detail
+              </button>
+            </div>
+          </article>
+        </li>
+      </ul>
 
       <TablePagination
+        class="rounded-b-lg"
         :model-value="currentPage"
         @update:model-value="currentPage = $event"
         :total="machineRows.length"
@@ -178,7 +181,7 @@
         :per-page-options="[5, 10, 15, 20, 30, 50]"
         @update:per-page="perPage = $event"
       />
-    </div>
+    </section>
 
     <!-- Ringkasan operasional: di bawah detail mesin, selebar penuh -->
     <ComplianceCard v-if="canSeeSummary" />
@@ -199,6 +202,7 @@ import StockSummaryCard from './insights/StockSummaryCard.vue';
 import UserActivityCard from './insights/UserActivityCard.vue';
 import RecapModal from './insights/RecapModal.vue';
 import InsightFilterBar from './insights/InsightFilterBar.vue';
+import { FileText, Check, ChevronRight, ClipboardList, SearchX, MapPin, Eye } from 'lucide-vue-next';
 import { filters, dateRange, inWeek, periodText } from '../lib/insightFilters.js';
 
 const showRecap = ref(false);
@@ -249,11 +253,11 @@ const openSummary = (machine) => {
 };
 
 const issueFilters = [
-  { key: 'late', label: 'Terlambat', activeClass: 'bg-rose-50 text-rose-700 border-rose-200' },
-  { key: 'unscheduled', label: 'Luar Jadwal', activeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200' },
-  { key: 'rejected', label: 'Ditolak', activeClass: 'bg-red-50 text-red-700 border-red-200' },
-  { key: 'replacement', label: 'Ganti Komponen', activeClass: 'bg-orange-50 text-orange-700 border-orange-200' },
-  { key: 'incomplete', label: 'Cek Tidak Lengkap', activeClass: 'bg-amber-50 text-amber-700 border-amber-200' },
+  { key: 'late', label: 'Terlambat', activeClass: 'border-rose-500 bg-rose-50 text-rose-800' },
+  { key: 'unscheduled', label: 'Luar Jadwal', activeClass: 'border-blue-700 bg-blue-50 text-blue-800' },
+  { key: 'rejected', label: 'Ditolak', activeClass: 'border-red-500 bg-red-50 text-red-800' },
+  { key: 'replacement', label: 'Ganti Komponen', activeClass: 'border-orange-500 bg-orange-50 text-orange-800' },
+  { key: 'incomplete', label: 'Cek Tidak Lengkap', activeClass: 'border-amber-500 bg-amber-50 text-amber-800' },
 ];
 
 const toggleIssueFilter = (key) => {
@@ -460,7 +464,7 @@ const machineSummary = computed(() => {
     else if (checked > 0) checkState = 'partial';
 
     // Timeliness: only categorize when all components are checked (full progress)
-    // Check ALL completed & non-rejected records — if any is late, machine is late
+    // Check ALL completed & non-rejected records, if any is late, machine is late
     let isOnTime = false;
     let isLate = false;
     let isUnscheduled = false;
@@ -499,6 +503,17 @@ const machineSummary = computed(() => {
   });
 });
 
+// Warna kotak ringkasan: latar tint lembut, teks 800+ (lolos 4.5:1), cincin aktif 600 (3:1 di atas putih).
+// Status aktif juga ditandai ikon centang dan aria-pressed, bukan hanya warna.
+const tones = {
+  slate:   { box: 'border-slate-300 bg-slate-50',     label: 'text-slate-700',   value: 'text-slate-900',   active: 'ring-2 ring-slate-600 ring-offset-1' },
+  emerald: { box: 'border-emerald-200 bg-emerald-50', label: 'text-emerald-800', value: 'text-emerald-900', active: 'ring-2 ring-emerald-600 ring-offset-1' },
+  amber:   { box: 'border-amber-200 bg-amber-50',     label: 'text-amber-800',   value: 'text-amber-900',   active: 'ring-2 ring-amber-600 ring-offset-1' },
+  rose:    { box: 'border-rose-200 bg-rose-50',       label: 'text-rose-800',    value: 'text-rose-900',    active: 'ring-2 ring-rose-600 ring-offset-1' },
+  indigo:  { box: 'border-blue-200 bg-blue-50',   label: 'text-blue-800',  value: 'text-blue-900',  active: 'ring-2 ring-blue-700 ring-offset-1' },
+  orange:  { box: 'border-orange-200 bg-orange-50',   label: 'text-orange-800',  value: 'text-orange-900',  active: 'ring-2 ring-orange-600 ring-offset-1' },
+};
+
 const statBoxes = computed(() => {
   const total = machineSummary.value.length;
   const withProgress = machineSummary.value.filter(s => s.checkState === 'full' || s.checkState === 'partial').length;
@@ -511,14 +526,14 @@ const statBoxes = computed(() => {
   const replacementCount = machineSummary.value.reduce((sum, s) => sum + s.replacementCount, 0);
 
   return [
-    { key: 'totalMachines', label: filters.week ? 'Mesin Terjadwal' : 'Mesin', value: `${withProgress} / ${total}`, labelClass: 'text-slate-500', valueClass: 'text-slate-700', ringColor: 'ring-slate-400', barBg: 'bg-slate-400' },
-    { key: 'fullyChecked', label: 'Dicek Semua', value: full, labelClass: 'text-emerald-600', valueClass: 'text-emerald-700', ringColor: 'ring-emerald-500', barBg: 'bg-emerald-500' },
-    { key: 'partialChecked', label: 'Dicek Sebagian', value: partial, labelClass: 'text-amber-600', valueClass: 'text-amber-700', ringColor: 'ring-amber-500', barBg: 'bg-amber-500' },
-    { key: 'notChecked', label: 'Tidak Dicek', value: none, labelClass: 'text-rose-600', valueClass: 'text-rose-700', ringColor: 'ring-rose-500', barBg: 'bg-rose-500' },
-    { key: 'onTime', label: 'Tepat Waktu', value: onTime, labelClass: 'text-emerald-600', valueClass: 'text-emerald-700', ringColor: 'ring-emerald-500', barBg: 'bg-emerald-500' },
-    { key: 'late', label: 'Terlambat', value: late, labelClass: 'text-rose-600', valueClass: 'text-rose-700', ringColor: 'ring-rose-500', barBg: 'bg-rose-500' },
-    { key: 'unscheduled', label: 'Diluar Jadwal', value: unscheduled, labelClass: 'text-indigo-600', valueClass: 'text-indigo-700', ringColor: 'ring-indigo-500', barBg: 'bg-indigo-500' },
-    { key: 'replacement', label: 'Ganti Komponen', value: replacementCount, labelClass: 'text-orange-600', valueClass: 'text-orange-700', ringColor: 'ring-orange-500', barBg: 'bg-orange-500' },
+    { key: 'totalMachines', label: filters.week ? 'Mesin Terjadwal' : 'Mesin', value: `${withProgress} / ${total}`, tone: tones.slate },
+    { key: 'fullyChecked', label: 'Dicek Semua', value: full, tone: tones.emerald },
+    { key: 'partialChecked', label: 'Dicek Sebagian', value: partial, tone: tones.amber },
+    { key: 'notChecked', label: 'Tidak Dicek', value: none, tone: tones.rose },
+    { key: 'onTime', label: 'Tepat Waktu', value: onTime, tone: tones.emerald },
+    { key: 'late', label: 'Terlambat', value: late, tone: tones.rose },
+    { key: 'unscheduled', label: 'Diluar Jadwal', value: unscheduled, tone: tones.indigo },
+    { key: 'replacement', label: 'Ganti Komponen', value: replacementCount, tone: tones.orange },
   ];
 });
 
@@ -575,10 +590,10 @@ const partialCheckedMachineCount = computed(() => machineRows.value.filter(r => 
 const uncheckedMachineCount = computed(() => machineRows.value.filter(r => r.checkState === 'none').length);
 
 const getColorTheme = (pct) => {
-  if (!pct && pct !== 0) return { textClass: 'text-slate-400' };
-  if (pct < 50) return { textClass: 'text-red-500' };
-  if (pct < 80) return { textClass: 'text-amber-500' };
-  return { textClass: 'text-green-500' };
+  if (!pct && pct !== 0) return { textClass: 'text-slate-700' };
+  if (pct < 50) return { textClass: 'text-red-800' };
+  if (pct < 80) return { textClass: 'text-amber-800' };
+  return { textClass: 'text-emerald-800' };
 };
 
 const machineRows = computed(() => {
@@ -627,12 +642,12 @@ const machineRows = computed(() => {
     else if (checked > 0) checkState = 'partial';
 
     const issues = [];
-    if (row.late) issues.push({ label: `${row.late} Terlambat`, class: 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-50 text-rose-700 border border-rose-100' });
-    if (row.unscheduled) issues.push({ label: `${row.unscheduled} Luar Jadwal`, class: 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-100' });
-    if (row.rejected) issues.push({ label: `${row.rejected} Ditolak`, class: 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-red-50 text-red-700 border border-red-100' });
-    if (row.replacements) issues.push({ label: `${row.replacements} Ganti`, class: 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-100' });
+    if (row.late) issues.push({ label: `${row.late} Terlambat`, class: 'badge-red' });
+    if (row.unscheduled) issues.push({ label: `${row.unscheduled} Luar Jadwal`, class: 'border-blue-200 bg-blue-50 text-blue-800' });
+    if (row.rejected) issues.push({ label: `${row.rejected} Ditolak`, class: 'badge-red' });
+    if (row.replacements) issues.push({ label: `${row.replacements} Ganti`, class: 'border-orange-200 bg-orange-50 text-orange-800' });
     if (checkState === 'partial' || checkState === 'none') {
-      issues.push({ label: `Cek ${checked}/${totalComponents}`, class: 'text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-100' });
+      issues.push({ label: `Cek ${checked}/${totalComponents}`, class: 'badge-amber' });
     }
 
     return {
@@ -645,7 +660,7 @@ const machineRows = computed(() => {
       checked,
       checkPct: pct,
       checkState,
-      checkBarClass: checkState === 'full' ? 'bg-emerald-500' : checkState === 'partial' ? 'bg-amber-500' : 'bg-slate-300',
+      checkBarClass: checkState === 'full' ? 'bg-emerald-700' : checkState === 'partial' ? 'bg-amber-700' : 'bg-slate-500',
       issues,
       late: row.late,
       unscheduled: row.unscheduled,

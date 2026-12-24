@@ -1,126 +1,95 @@
 <template>
-  <div v-if="show" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-    <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" @click="$emit('close')"></div>
-    <div class="bg-white rounded-3xl shadow-2xl w-full max-w-3xl max-h-[85vh] relative z-10 flex flex-col overflow-hidden">
-
-      <!-- Header -->
-      <div class="p-6 border-b border-slate-100 flex items-start justify-between gap-4">
-        <div>
-          <h3 class="text-lg font-bold text-slate-800">{{ isRejected ? 'Tolak' : 'Setujui' }} {{ items.length }} Laporan</h3>
-          <p class="text-xs text-slate-500 mt-1">
-            Isi catatan per laporan. {{ isRejected ? 'Catatan wajib diisi untuk setiap penolakan.' : 'Catatan bersifat opsional.' }}
-          </p>
-        </div>
-        <button @click="$emit('close')" class="p-2 text-slate-400 hover:text-slate-600 hover:bg-slate-100 rounded-lg cursor-pointer transition-colors" title="Tutup">
-          <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-        </button>
+  <div v-if="show" class="relative z-50">
+    <ModalShell
+      :title="`${isRejected ? 'Tolak' : 'Setujui'} ${items.length} laporan`"
+      :subtitle="isRejected ? 'Isi alasan untuk setiap laporan. Alasan wajib pada setiap penolakan.' : 'Catatan bersifat opsional untuk setiap laporan.'"
+      size="lg"
+      as-form
+      @close="$emit('close')"
+      @submit="handleSubmit"
+    >
+      <div v-if="items.length === 0" class="rounded-md border border-dashed border-slate-500 px-4 py-8 text-center">
+        <p class="font-medium text-slate-900">Tidak ada laporan yang dipilih</p>
+        <p class="mt-1 text-sm text-slate-700">Tutup jendela ini, lalu pilih laporan dari daftar.</p>
       </div>
 
-      <!-- List -->
-      <div class="flex-1 overflow-y-auto p-6 space-y-3">
-        <p v-if="items.length === 0" class="text-sm text-slate-500 text-center py-8">Tidak ada laporan yang dipilih.</p>
-
-        <div v-for="item in items" :key="item.record_id" class="rounded-2xl border border-slate-200 p-4 space-y-3">
-          <div class="flex items-start justify-between gap-3">
+      <ul v-else class="space-y-3">
+        <li v-for="item in items" :key="item.record_id" class="space-y-3 rounded-md border border-slate-300 p-3">
+          <div class="flex items-start justify-between gap-2">
             <div class="min-w-0">
-              <p class="font-semibold text-slate-800 text-sm truncate">{{ item.machine_name }}</p>
-              <p class="text-xs text-slate-500">Teknisi: {{ item.technician_name ?? '-' }} &bull; {{ formatDate(item.created_at) }}</p>
+              <p class="break-words text-base font-semibold text-slate-900">{{ item.machine_name }}</p>
+              <p class="text-sm text-slate-700">Teknisi: {{ item.technician_name ?? '-' }}, {{ formatDate(item.created_at) }}</p>
             </div>
-            <div class="flex items-center gap-2 shrink-0">
-              <button
-                @click="toggleExpand(item.record_id)"
-                class="px-3 py-1.5 rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600 hover:bg-indigo-100 text-xs font-bold cursor-pointer transition-colors"
-              >
-                {{ isExpanded(item.record_id) ? 'Sembunyikan' : 'Lihat detail' }}
-              </button>
-              <button
-                @click="$emit('remove', item.record_id)"
-                class="p-1.5 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-lg cursor-pointer transition-colors"
-                title="Keluarkan dari daftar"
-              >
-                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-              </button>
-            </div>
+            <button type="button" class="btn btn-ghost btn-icon-sm btn-icon-danger shrink-0" :aria-label="`Keluarkan ${item.machine_name} dari daftar`" :title="`Keluarkan ${item.machine_name} dari daftar`" @click="$emit('remove', item.record_id)">
+              <X aria-hidden="true" />
+            </button>
           </div>
 
-          <!-- Detail dropdown -->
-          <div v-if="isExpanded(item.record_id)" class="bg-slate-50 rounded-xl p-3 space-y-2">
-            <p v-if="detailLoading[item.record_id]" class="text-xs text-slate-500">Memuat detail laporan...</p>
-            <p v-else-if="detailError[item.record_id]" class="text-xs text-red-600">{{ detailError[item.record_id] }}</p>
+          <button type="button" class="btn btn-secondary btn-sm px-3" :aria-expanded="isExpanded(item.record_id)" @click="toggleExpand(item.record_id)">
+            <component :is="isExpanded(item.record_id) ? ChevronUp : ChevronDown" aria-hidden="true" />
+            {{ isExpanded(item.record_id) ? 'Sembunyikan detail' : 'Lihat detail laporan' }}
+          </button>
+
+          <div v-if="isExpanded(item.record_id)" class="space-y-2 rounded-md bg-slate-50 p-3">
+            <p v-if="detailLoading[item.record_id]" class="text-sm text-slate-700" role="status">Memuat detail laporan...</p>
+            <p v-else-if="detailError[item.record_id]" class="text-sm font-medium text-red-700" role="alert">{{ detailError[item.record_id] }}</p>
             <template v-else-if="details[item.record_id]">
-              <p v-if="details[item.record_id].notes" class="text-xs text-slate-600">
+              <p v-if="details[item.record_id].notes" class="text-sm text-slate-900">
                 <span class="font-semibold">Catatan laporan:</span> {{ details[item.record_id].notes }}
               </p>
               <ul v-if="details[item.record_id].actions?.length" class="space-y-1.5">
-                <li
-                  v-for="(action, idx) in details[item.record_id].actions"
-                  :key="idx"
-                  class="bg-white rounded-lg border border-slate-100 px-3 py-2 text-xs text-slate-700"
-                >
-                  <div class="flex items-center gap-2 flex-wrap">
+                <li v-for="(action, idx) in details[item.record_id].actions" :key="idx" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900">
+                  <div class="flex flex-wrap items-center gap-2">
                     <span class="font-semibold">{{ action.component_name }}</span>
-                    <span
-                      class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded"
-                      :class="action.action_type === 'replace' ? 'bg-red-50 text-red-700' : 'bg-blue-50 text-blue-700'"
-                    >{{ action.action_type === 'replace' ? 'Ganti' : 'Inspeksi' }}</span>
-                    <span v-if="action.condition_after != null" class="text-slate-500">
-                      Kondisi {{ action.condition_before ?? '-' }}% &rarr; <span class="font-bold text-indigo-600">{{ action.condition_after }}%</span>
+                    <span class="badge" :class="action.action_type === 'replace' ? 'badge-red' : 'badge-blue'">{{ action.action_type === 'replace' ? 'Ganti' : 'Inspeksi' }}</span>
+                    <span v-if="action.condition_after != null" class="text-slate-700">
+                      Kondisi {{ action.condition_before ?? '-' }}% menjadi <span class="font-semibold text-slate-900">{{ action.condition_after }}%</span>
                     </span>
                   </div>
-                  <p v-if="action.description" class="text-slate-500 mt-0.5">{{ action.description }}</p>
+                  <p v-if="action.description" class="mt-0.5 text-slate-700">{{ action.description }}</p>
                 </li>
               </ul>
-              <p v-else class="text-xs text-slate-500">Tidak ada tindakan pada laporan ini.</p>
+              <p v-else class="text-sm text-slate-700">Tidak ada tindakan pada laporan ini.</p>
             </template>
           </div>
 
-          <!-- Note -->
-          <div class="space-y-1">
-            <label class="text-xs font-semibold text-slate-600">Catatan {{ isRejected ? '*' : '(opsional)' }}</label>
+          <div>
+            <label :for="`bulk-note-${item.record_id}`" class="field-label">Catatan {{ isRejected ? '(wajib)' : '(opsional)' }}</label>
             <textarea
+              :id="`bulk-note-${item.record_id}`"
               :value="notesMap[item.record_id] ?? ''"
-              @input="setNote(item.record_id, $event.target.value)"
               rows="2"
-              :placeholder="isRejected ? 'Wajib: alasan penolakan...' : 'Tambahkan catatan (opsional)'"
-              class="w-full rounded-xl border px-3 py-2 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-brand-brown resize-none"
-              :class="showErrors && noteError(item) ? 'border-red-400 ring-1 ring-red-400' : 'border-slate-200'"
+              class="field resize-none"
+              :class="showErrors && noteError(item) ? 'border-red-700' : ''"
+              :aria-invalid="!!(showErrors && noteError(item))"
+              :placeholder="isRejected ? 'Tuliskan alasan penolakan' : 'Tambahkan catatan jika perlu'"
+              @input="setNote(item.record_id, $event.target.value)"
             ></textarea>
-            <p v-if="showErrors && noteError(item)" class="text-xs text-red-500 font-medium">{{ noteError(item) }}</p>
+            <p v-if="showErrors && noteError(item)" class="mt-1 text-sm font-medium text-red-700" role="alert">{{ noteError(item) }}</p>
           </div>
 
-          <!-- Server error for this record -->
-          <p v-if="errors[item.record_id]" class="text-xs text-red-600 bg-red-50 border border-red-100 rounded-lg px-3 py-2">
+          <p v-if="errors[item.record_id]" class="rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-800" role="alert">
             Gagal diproses: {{ errors[item.record_id] }}
           </p>
-        </div>
-      </div>
+        </li>
+      </ul>
 
-      <!-- Footer -->
-      <div class="p-6 border-t border-slate-100 flex justify-end gap-3">
-        <button
-          @click="$emit('close')"
-          class="px-5 py-2.5 rounded-xl font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer text-sm"
-        >Batal</button>
-        <button
-          @click="handleSubmit"
-          :disabled="loading || items.length === 0"
-          :class="isRejected ? 'bg-red-600 hover:bg-red-700' : 'bg-green-600 hover:bg-green-700'"
-          class="px-5 py-2.5 rounded-xl font-medium text-white transition-colors shadow-sm cursor-pointer disabled:opacity-70 text-sm flex items-center gap-2"
-        >
-          <svg v-if="loading" class="animate-spin h-4 w-4" fill="none" viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/>
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/>
-          </svg>
-          {{ isRejected ? 'Tolak' : 'Setujui' }} {{ items.length }} Laporan
+      <template #footer>
+        <button type="button" class="btn btn-secondary px-4" @click="$emit('close')">Batal</button>
+        <button type="submit" class="btn px-4" :class="isRejected ? 'btn-danger' : 'btn-success'" :disabled="loading || items.length === 0">
+          <Loader2 v-if="loading" class="animate-spin" aria-hidden="true" />
+          {{ loading ? 'Memproses...' : `${isRejected ? 'Tolak' : 'Setujui'} ${items.length} laporan` }}
         </button>
-      </div>
-    </div>
+      </template>
+    </ModalShell>
   </div>
 </template>
 
 <script setup>
 import { ref, watch, computed } from 'vue';
 import axios from 'axios';
+import { X, ChevronDown, ChevronUp, Loader2 } from 'lucide-vue-next';
+import ModalShell from './ModalShell.vue';
 
 const props = defineProps({
   show: { type: Boolean, required: true },

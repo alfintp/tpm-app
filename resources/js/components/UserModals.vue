@@ -1,192 +1,162 @@
 <template>
   <div>
-    <!-- Edit Profil Modal (Admin only) -->
-    <div v-if="showEditModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" @click="$emit('closeEdit')"></div>
-      <div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm relative z-10 p-8 space-y-6">
-        <div class="flex justify-between items-center border-b border-slate-100 pb-4">
-          <div>
-            <h3 class="text-lg font-black text-brand-brown">Edit Profil User</h3>
-            <p class="text-xs text-slate-500 mt-0.5">Ubah Nama atau Email</p>
-          </div>
-          <button @click="$emit('closeEdit')" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 cursor-pointer">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
+    <!-- Edit Profil (Admin) -->
+    <ModalShell
+      v-if="showEditModal"
+      as-form
+      size="sm"
+      title="Edit Profil User"
+      subtitle="Ubah Nama atau Email"
+      @close="$emit('closeEdit')"
+      @submit="$emit('submitEdit')"
+    >
+      <div class="space-y-4">
+        <div>
+          <label for="edit-user-name" class="field-label">Nama Lengkap <span class="text-red-700">*</span></label>
+          <input id="edit-user-name" type="text" :value="editForm.full_name" @input="$emit('update:editForm', { ...editForm, full_name: $event.target.value })" required class="field" placeholder="Nama lengkap">
         </div>
-        <form @submit.prevent="$emit('submitEdit')" class="space-y-4">
-          <div class="space-y-1.5">
-            <label class="text-xs font-bold text-slate-700 uppercase tracking-wider">Nama Lengkap *</label>
-            <input type="text" :value="editForm.full_name" @input="$emit('update:editForm', { ...editForm, full_name: $event.target.value })" required class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-brown focus:border-brand-brown text-slate-700 font-medium text-sm" placeholder="e.g. John Doe">
-          </div>
-          <div class="space-y-1.5">
-            <label class="text-xs font-bold text-slate-700 uppercase tracking-wider">Email *</label>
-            <input type="email" :value="editForm.email" @input="$emit('update:editForm', { ...editForm, email: $event.target.value })" required class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-brown focus:border-brand-brown text-slate-700 font-medium text-sm" placeholder="e.g. john@example.com">
-          </div>
-          <div class="pt-2 flex justify-end gap-3">
-            <button type="button" @click="$emit('closeEdit')" class="px-5 py-2.5 rounded-xl font-bold text-sm text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer">Batal</button>
-            <button type="submit" :disabled="savingEdit" class="px-5 py-2.5 rounded-xl font-bold text-sm text-brand-cream bg-brand-brown hover:opacity-95 transition-colors shadow-md cursor-pointer disabled:opacity-70 flex items-center gap-2">
-              <svg v-if="savingEdit" class="animate-spin h-4 w-4 text-brand-cream" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-              Simpan Profil
-            </button>
-          </div>
-        </form>
+        <div>
+          <label for="edit-user-email" class="field-label">Email <span class="text-red-700">*</span></label>
+          <input id="edit-user-email" type="email" :value="editForm.email" @input="$emit('update:editForm', { ...editForm, email: $event.target.value })" required class="field" placeholder="email@example.com">
+        </div>
       </div>
-    </div>
+      <template #footer>
+        <button type="button" class="btn btn-secondary" @click="$emit('closeEdit')">Batal</button>
+        <button type="submit" class="btn btn-primary" :disabled="savingEdit">
+          <svg v-if="savingEdit" class="animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+          Simpan Profil
+        </button>
+      </template>
+    </ModalShell>
 
-    <!-- Machines Modal (Admin & Manager) -->
-    <div v-if="showMachinesModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" @click="$emit('closeMachines')"></div>
-      <div class="bg-white rounded-3xl shadow-2xl w-full max-w-lg relative z-10 p-6 space-y-4 max-h-[80vh] overflow-hidden flex flex-col">
-        <div class="flex justify-between items-center border-b border-slate-100 pb-4">
-          <div>
-            <h3 class="text-lg font-black text-brand-brown">Mesin yang Di-PIC</h3>
-            <p class="text-xs text-slate-500 mt-0.5">{{ machinesTarget?.full_name }}</p>
-          </div>
-          <button @click="$emit('closeMachines')" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 cursor-pointer">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
-        </div>
-        
-        <!-- Loading State -->
-        <div v-if="machinesLoading" class="flex flex-col items-center justify-center py-10 space-y-3">
-          <svg class="animate-spin h-8 w-8 text-brand-brown" fill="none" viewBox="0 0 24 24">
-            <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
-            <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.062 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
-          </svg>
-          <span class="text-sm text-slate-500 font-semibold">Memuat daftar mesin...</span>
-        </div>
-        
-        <!-- Empty State -->
-        <div v-else-if="userMachines.length === 0" class="text-center py-10">
-          <svg class="mx-auto h-12 w-12 text-slate-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
-          </svg>
-          <h3 class="mt-3 text-sm font-bold text-slate-600">Tidak Ada Mesin</h3>
-          <p class="mt-1 text-xs text-slate-400">User ini belum ditugaskan sebagai PIC untuk mesin manapun.</p>
-        </div>
-        
-        <!-- Machines List -->
-        <div v-else class="overflow-y-auto flex-1 space-y-2 pr-1">
-          <div v-for="machine in userMachines" :key="machine.id" 
-               class="p-3 bg-slate-50 rounded-xl border border-slate-200 hover:bg-slate-100 transition-colors">
-            <div class="flex items-start justify-between gap-3">
-              <div class="flex-1 min-w-0">
-                <div class="text-sm font-bold text-brand-brown truncate">{{ machine.name }}</div>
-                <div class="text-xs text-slate-500 flex items-center gap-2 mt-0.5">
-                  <span class="font-mono bg-slate-200 px-1.5 py-0.5 rounded">{{ machine.kode }}</span>
-                  <span v-if="machine.location" class="truncate">📍 {{ machine.location }}</span>
-                </div>
+    <!-- Mesin yang di-PIC (Admin & Manager) -->
+    <ModalShell
+      v-if="showMachinesModal"
+      title="Mesin yang Di-PIC"
+      :subtitle="machinesTarget?.full_name"
+      @close="$emit('closeMachines')"
+    >
+      <!-- Loading -->
+      <div v-if="machinesLoading" class="flex flex-col items-center justify-center gap-2 py-10" role="status" aria-live="polite">
+        <svg class="size-8 animate-spin text-brand-brown" fill="none" viewBox="0 0 24 24" aria-hidden="true">
+          <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4" />
+          <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.062 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+        </svg>
+        <span class="text-base font-semibold text-slate-800">Memuat daftar mesin...</span>
+      </div>
+
+      <!-- Kosong -->
+      <div v-else-if="userMachines.length === 0" class="py-10 text-center">
+        <svg class="mx-auto size-10 text-slate-600" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M9 3v2m6-2v2M9 19v2m6-2v2M5 9H3m2 6H3m18-6h-2m2 6h-2M7 19h10a2 2 0 002-2V7a2 2 0 00-2-2H7a2 2 0 00-2 2v10a2 2 0 002 2zM9 9h6v6H9V9z" />
+        </svg>
+        <p class="mt-3 text-base font-semibold text-slate-800">Tidak Ada Mesin</p>
+        <p class="mt-1 text-sm text-slate-600">User ini belum ditugaskan sebagai PIC untuk mesin manapun.</p>
+      </div>
+
+      <!-- Daftar -->
+      <ul v-else class="space-y-2">
+        <li v-for="machine in userMachines" :key="machine.id" class="rounded-lg border border-slate-200 bg-slate-50 p-3">
+          <div class="flex items-start justify-between gap-3">
+            <div class="min-w-0 flex-1">
+              <div class="truncate text-sm font-semibold text-brand-brown">{{ machine.name }}</div>
+              <div class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-700">
+                <span class="rounded-sm bg-slate-200 px-1.5 py-0.5 font-mono">{{ machine.kode }}</span>
+                <span v-if="machine.location" class="truncate">Lokasi: {{ machine.location }}</span>
               </div>
-              <span :class="getMachineStatusClass(machine.status)" class="text-[10px] font-black px-2 py-1 rounded-full uppercase whitespace-nowrap">
-                {{ getMachineStatusLabel(machine.status) }}
-              </span>
             </div>
-            <div v-if="machine.condition_pct !== null" class="mt-2 flex items-center gap-2">
-              <div class="flex-1 h-1.5 bg-slate-200 rounded-full overflow-hidden">
-                <div class="h-full rounded-full" :class="getConditionColor(machine.condition_pct)" :style="{ width: machine.condition_pct + '%' }"></div>
-              </div>
-              <span class="text-[10px] font-bold text-slate-600">{{ machine.condition_pct }}%</span>
-            </div>
+            <span :class="getMachineStatusClass(machine.status)" class="badge">{{ getMachineStatusLabel(machine.status) }}</span>
           </div>
-        </div>
-        
-        <div class="pt-2 border-t border-slate-100">
-          <button @click="$emit('closeMachines')" class="w-full px-5 py-2.5 rounded-xl font-bold text-sm text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer">
-            Tutup
-          </button>
-        </div>
-      </div>
-    </div>
+          <div v-if="machine.condition_pct !== null" class="mt-2 flex items-center gap-2">
+            <div class="h-2 flex-1 overflow-hidden rounded-full bg-slate-200" role="presentation">
+              <div class="h-full rounded-full" :class="getConditionColor(machine.condition_pct)" :style="{ width: machine.condition_pct + '%' }"></div>
+            </div>
+            <span class="text-xs font-semibold text-slate-800">Kondisi {{ machine.condition_pct }}%</span>
+          </div>
+        </li>
+      </ul>
 
-    <!-- Change Password Modal (Admin only) -->
-    <div v-if="showPasswordModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" @click="$emit('closePassword')"></div>
-      <div class="bg-white rounded-3xl shadow-2xl w-full max-w-sm relative z-10 p-8 space-y-6">
-        <div class="flex justify-between items-center border-b border-slate-100 pb-4">
+      <template #footer>
+        <button type="button" class="btn btn-secondary" @click="$emit('closeMachines')">Tutup</button>
+      </template>
+    </ModalShell>
+
+    <!-- Ubah Password (Admin) -->
+    <ModalShell
+      v-if="showPasswordModal"
+      as-form
+      size="sm"
+      title="Ubah Password"
+      :subtitle="passwordTarget?.full_name"
+      @close="$emit('closePassword')"
+      @submit="$emit('submitPassword')"
+    >
+      <div>
+        <label for="pw-new" class="field-label">Password Baru <span class="text-red-700">*</span></label>
+        <input id="pw-new" type="password" :value="newPassword" @input="$emit('update:newPassword', $event.target.value)" required minlength="6" autocomplete="new-password" class="field" placeholder="Minimal 6 karakter">
+      </div>
+      <template #footer>
+        <button type="button" class="btn btn-secondary" @click="$emit('closePassword')">Batal</button>
+        <button type="submit" class="btn btn-primary" :disabled="savingPassword">
+          <svg v-if="savingPassword" class="animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+          Simpan Password
+        </button>
+      </template>
+    </ModalShell>
+
+    <!-- Tambah User (Admin) -->
+    <ModalShell
+      v-if="showAddModal"
+      as-form
+      title="Tambah User Baru"
+      @close="$emit('closeAdd')"
+      @submit="$emit('submitAdd')"
+    >
+      <div class="space-y-4">
+        <div>
+          <label for="add-user-name" class="field-label">Nama Lengkap <span class="text-red-700">*</span></label>
+          <input id="add-user-name" type="text" :value="addForm.full_name" @input="$emit('update:addForm', { ...addForm, full_name: $event.target.value })" required class="field" placeholder="Nama lengkap">
+        </div>
+        <div>
+          <label for="add-user-email" class="field-label">Email <span class="text-red-700">*</span></label>
+          <input id="add-user-email" type="email" :value="addForm.email" @input="$emit('update:addForm', { ...addForm, email: $event.target.value })" required class="field" placeholder="email@example.com">
+        </div>
+        <div>
+          <label for="add-user-pw" class="field-label">Password <span class="text-red-700">*</span></label>
+          <input id="add-user-pw" type="password" :value="addForm.password" @input="$emit('update:addForm', { ...addForm, password: $event.target.value })" required minlength="6" autocomplete="new-password" class="field" placeholder="Minimal 6 karakter">
+        </div>
+        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
-            <h3 class="text-lg font-black text-brand-brown">Ubah Password</h3>
-            <p class="text-xs text-slate-500 mt-0.5">{{ passwordTarget?.full_name }}</p>
-          </div>
-          <button @click="$emit('closePassword')" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 cursor-pointer">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
-        </div>
-        <form @submit.prevent="$emit('submitPassword')" class="space-y-4">
-          <div class="space-y-1.5">
-            <label class="text-xs font-bold text-slate-700 uppercase tracking-wider">Password Baru *</label>
-            <input type="password" :value="newPassword" @input="$emit('update:newPassword', $event.target.value)" required minlength="6" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-brown focus:border-brand-brown text-slate-700 font-medium text-sm" placeholder="Minimal 6 karakter">
-          </div>
-          <div class="pt-2 flex justify-end gap-3">
-            <button type="button" @click="$emit('closePassword')" class="px-5 py-2.5 rounded-xl font-bold text-sm text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer">Batal</button>
-            <button type="submit" :disabled="savingPassword" class="px-5 py-2.5 rounded-xl font-bold text-sm text-brand-cream bg-brand-brown hover:opacity-95 transition-colors shadow-md cursor-pointer disabled:opacity-70 flex items-center gap-2">
-              <svg v-if="savingPassword" class="animate-spin h-4 w-4 text-brand-cream" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-              Simpan Password
-            </button>
-          </div>
-        </form>
-      </div>
-    </div>
-
-    <!-- Add User Modal (Admin only) -->
-    <div v-if="showAddModal" class="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div class="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" @click="$emit('closeAdd')"></div>
-      <div class="bg-white rounded-3xl shadow-2xl w-full max-w-md relative z-10 p-8 space-y-6">
-        <div class="flex justify-between items-center border-b border-slate-100 pb-4">
-          <h3 class="text-lg font-black text-brand-brown">Tambah User Baru</h3>
-          <button @click="$emit('closeAdd')" class="text-slate-400 hover:text-slate-600 p-1.5 rounded-full hover:bg-slate-100 cursor-pointer">
-            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-          </button>
-        </div>
-        
-        <form @submit.prevent="$emit('submitAdd')" class="space-y-4">
-          <div class="space-y-1.5">
-            <label class="text-xs font-bold text-slate-700 uppercase tracking-wider">Nama Lengkap *</label>
-            <input type="text" :value="addForm.full_name" @input="$emit('update:addForm', { ...addForm, full_name: $event.target.value })" required class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-brown focus:border-brand-brown text-slate-700 font-medium text-sm" placeholder="e.g. John Doe">
-          </div>
-          
-          <div class="space-y-1.5">
-            <label class="text-xs font-bold text-slate-700 uppercase tracking-wider">Email *</label>
-            <input type="email" :value="addForm.email" @input="$emit('update:addForm', { ...addForm, email: $event.target.value })" required class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-brown focus:border-brand-brown text-slate-700 font-medium text-sm" placeholder="e.g. john@example.com">
-          </div>
-          
-          <div class="space-y-1.5">
-            <label class="text-xs font-bold text-slate-700 uppercase tracking-wider">Password *</label>
-            <input type="password" :value="addForm.password" @input="$emit('update:addForm', { ...addForm, password: $event.target.value })" required minlength="6" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-brown focus:border-brand-brown text-slate-700 font-medium text-sm" placeholder="••••••••">
-          </div>
-          
-          <div class="space-y-1.5">
-            <label class="text-xs font-bold text-slate-700 uppercase tracking-wider">Role *</label>
-            <select :value="addForm.role" @change="$emit('update:addForm', { ...addForm, role: $event.target.value })" required class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-brown focus:border-brand-brown text-slate-700 font-bold text-sm cursor-pointer">
-              <option v-for="role in activeRoles" :key="role.name" :value="role.name">
-                {{ role.display_name }} 
-              </option>
+            <label for="add-user-role" class="field-label">Role <span class="text-red-700">*</span></label>
+            <select id="add-user-role" :value="addForm.role" @change="$emit('update:addForm', { ...addForm, role: $event.target.value })" required class="field">
+              <option v-for="role in activeRoles" :key="role.name" :value="role.name">{{ role.display_name }}</option>
             </select>
           </div>
-
-          <div class="space-y-1.5">
-            <label class="text-xs font-bold text-slate-700 uppercase tracking-wider">Akses Kota</label>
-            <select :value="addForm.city" @change="$emit('update:addForm', { ...addForm, city: $event.target.value })" class="w-full rounded-xl border border-slate-300 px-4 py-2.5 focus:outline-none focus:ring-2 focus:ring-brand-brown focus:border-brand-brown text-slate-700 font-bold text-sm cursor-pointer">
+          <div>
+            <label for="add-user-city" class="field-label">Akses Kota</label>
+            <select id="add-user-city" :value="addForm.city" @change="$emit('update:addForm', { ...addForm, city: $event.target.value })" class="field" aria-describedby="add-user-city-hint">
               <option value="both">Keduanya (Pasuruan & Surabaya)</option>
               <option value="pasuruan">Pasuruan saja</option>
               <option value="sby">Surabaya saja</option>
             </select>
-            <p class="text-[11px] text-slate-400">Untuk teknisi, pembatasan ini menentukan mesin mana yang bisa dilihat.</p>
           </div>
-          
-          <div class="pt-4 flex justify-end gap-3">
-            <button type="button" @click="$emit('closeAdd')" class="px-5 py-2.5 rounded-xl font-bold text-sm text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer">Batal</button>
-            <button type="submit" :disabled="saving" class="px-5 py-2.5 rounded-xl font-bold text-sm text-brand-cream bg-brand-brown hover:opacity-95 transition-colors shadow-md cursor-pointer disabled:opacity-70 flex items-center gap-2">
-              <svg v-if="saving" class="animate-spin h-4 w-4 text-brand-cream" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
-              Tambah User
-            </button>
-          </div>
-        </form>
+        </div>
+        <p id="add-user-city-hint" class="field-hint">Untuk teknisi, pembatasan kota menentukan mesin mana yang bisa dilihat.</p>
       </div>
-    </div>
+      <template #footer>
+        <button type="button" class="btn btn-secondary" @click="$emit('closeAdd')">Batal</button>
+        <button type="submit" class="btn btn-primary" :disabled="saving">
+          <svg v-if="saving" class="animate-spin" fill="none" viewBox="0 0 24 24" aria-hidden="true"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"/><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4z"/></svg>
+          Tambah User
+        </button>
+      </template>
+    </ModalShell>
   </div>
 </template>
 
 <script setup>
+import ModalShell from './ModalShell.vue';
+
 defineProps({
   showEditModal: { type: Boolean, default: false },
   editForm: { type: Object, default: () => ({ id: '', full_name: '', email: '' }) },

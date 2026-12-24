@@ -3,50 +3,52 @@
     <!-- Bell button -->
     <button
       @click="togglePanel"
-      class="relative flex items-center justify-center w-9 h-9 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-brand-brown shadow-sm transition-all cursor-pointer"
+      class="relative flex size-10 items-center justify-center rounded-md border border-slate-300 bg-white text-brand-brown transition-colors hover:bg-slate-50 pointer-coarse:size-11"
       title="Notifikasi"
+      aria-label="Notifikasi"
+      :aria-expanded="open"
     >
-      <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <svg class="size-5" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/>
       </svg>
       <!-- Red badge -->
       <span
         v-if="unreadCount > 0"
-        class="absolute -top-1 -right-1 flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-red-500 text-white text-[9px] font-bold border-2 border-white shadow"
+        class="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-sm border-2 border-white bg-red-700 px-1 text-xs font-bold text-white"
       >{{ unreadCount > 9 ? '9+' : unreadCount }}</span>
     </button>
 
     <!-- PC: Dropdown card -->
     <div
       v-if="open && !isMobile"
-      class="absolute right-0 top-11 z-50 w-96 bg-white rounded-2xl border border-slate-200 shadow-xl overflow-hidden"
+      class="absolute right-0 top-12 z-50 w-96 max-w-[calc(100vw-2rem)] overflow-hidden rounded-lg border border-slate-200 bg-white shadow-lg"
     >
-      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
-        <h3 class="text-sm font-bold text-slate-700">Notifikasi</h3>
+      <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+        <h3 class="text-base font-semibold text-slate-900">Notifikasi</h3>
         <button
           v-if="unreadCount > 0"
           @click="markAllRead"
-          class="text-[11px] font-semibold text-brand-brown hover:underline cursor-pointer"
+          class="min-h-10 px-2 text-sm font-semibold text-brand-brown underline-offset-2 hover:underline"
         >Tandai semua dibaca</button>
       </div>
       <div class="max-h-96 overflow-y-auto">
         <div v-if="notifications.length === 0" class="px-4 py-10 text-center">
-          <svg class="w-10 h-10 mx-auto text-slate-200 mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
-          <p class="text-xs text-slate-400">Belum ada notifikasi</p>
+          <svg class="mx-auto mb-2 size-10 text-slate-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9"/></svg>
+          <p class="text-sm text-slate-600">Belum ada notifikasi</p>
         </div>
         <div
           v-for="n in notifications"
           :key="n.id"
           @click="markRead(n)"
-          :class="n.is_read ? 'bg-white' : 'bg-amber-50/50'"
-          class="px-4 py-3 border-b border-slate-50 last:border-0 cursor-pointer hover:bg-slate-50 transition-colors"
+          :class="n.is_read ? 'bg-white' : 'bg-amber-50'"
+          class="cursor-pointer border-b border-slate-100 px-4 py-3 transition-colors last:border-0 hover:bg-slate-50"
         >
           <div class="flex items-start gap-2">
-            <span v-if="!n.is_read" class="shrink-0 w-2 h-2 rounded-full bg-red-500 mt-1.5"></span>
+            <span v-if="!n.is_read" class="mt-2 size-2 shrink-0 rounded-full bg-red-700"><span class="sr-only">Belum dibaca</span></span>
             <div class="flex-1 min-w-0">
-              <p class="text-xs font-bold text-slate-800">{{ n.title }}</p>
-              <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed line-clamp-3">{{ n.body }}</p>
-              <p class="text-[10px] text-slate-400 mt-1">{{ formatNotifDate(n.created_at) }}</p>
+              <p class="text-sm font-semibold text-slate-900">{{ n.title }}</p>
+              <p class="mt-0.5 text-sm leading-relaxed text-slate-700 line-clamp-3">{{ n.body }}</p>
+              <p class="mt-1 text-xs text-slate-600">{{ formatNotifDate(n.created_at) }}</p>
             </div>
           </div>
         </div>
@@ -59,38 +61,38 @@
         v-if="open && isMobile"
         class="fixed inset-0 z-50 flex items-center justify-center p-4 sm:hidden"
       >
-        <div @click="open = false" class="absolute inset-0 bg-black/30"></div>
-        <div class="relative w-full bg-white rounded-2xl shadow-xl max-h-[80vh] flex flex-col overflow-hidden">
-          <div class="flex items-center justify-between px-4 py-3 border-b border-slate-100">
-            <h3 class="text-sm font-bold text-slate-700">Notifikasi</h3>
+        <div @click="open = false" class="absolute inset-0 bg-slate-900/40"></div>
+        <div class="relative flex max-h-[80vh] w-full flex-col overflow-hidden rounded-lg bg-white shadow-lg">
+          <div class="flex items-center justify-between border-b border-slate-200 px-4 py-3">
+            <h3 class="text-base font-semibold text-slate-900">Notifikasi</h3>
             <div class="flex items-center gap-3">
               <button
                 v-if="unreadCount > 0"
                 @click="markAllRead"
-                class="text-[11px] font-semibold text-brand-brown hover:underline cursor-pointer"
+                class="min-h-10 px-2 text-sm font-semibold text-brand-brown underline-offset-2 hover:underline"
               >Tandai semua</button>
-              <button @click="open = false" class="p-1 text-slate-400 hover:text-slate-600 cursor-pointer">
+              <button type="button" @click="open = false" class="btn btn-ghost btn-icon" aria-label="Tutup notifikasi">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
               </button>
             </div>
           </div>
           <div class="overflow-y-auto flex-1">
             <div v-if="notifications.length === 0" class="px-4 py-10 text-center">
-              <p class="text-xs text-slate-400">Belum ada notifikasi</p>
+              <p class="text-sm text-slate-600">Belum ada notifikasi</p>
             </div>
             <div
               v-for="n in notifications"
               :key="n.id"
               @click="markRead(n)"
-              :class="n.is_read ? 'bg-white' : 'bg-amber-50/50'"
-              class="px-4 py-3 border-b border-slate-50 last:border-0 cursor-pointer hover:bg-slate-50 transition-colors"
+              :class="n.is_read ? 'bg-white' : 'bg-amber-50'"
+              class="cursor-pointer border-b border-slate-100 px-4 py-3 transition-colors last:border-0 hover:bg-slate-50"
             >
               <div class="flex items-start gap-2">
-                <span v-if="!n.is_read" class="shrink-0 w-2 h-2 rounded-full bg-red-500 mt-1.5"></span>
+                <span v-if="!n.is_read" class="mt-2 size-2 shrink-0 rounded-full bg-red-700"><span class="sr-only">Belum dibaca</span></span>
                 <div class="flex-1 min-w-0">
-                  <p class="text-xs font-bold text-slate-800">{{ n.title }}</p>
-                  <p class="text-[11px] text-slate-500 mt-0.5 leading-relaxed">{{ n.body }}</p>
-                  <p class="text-[10px] text-slate-400 mt-1">{{ formatNotifDate(n.created_at) }}</p>
+                  <p class="text-sm font-semibold text-slate-900">{{ n.title }}</p>
+                  <p class="mt-0.5 text-sm leading-relaxed text-slate-700">{{ n.body }}</p>
+                  <p class="mt-1 text-xs text-slate-600">{{ formatNotifDate(n.created_at) }}</p>
                 </div>
               </div>
             </div>
