@@ -35,7 +35,7 @@
         <li v-for="alert in alerts.slice(0, 3)" :key="alert.id">
           <button
             type="button"
-            class="flex w-full items-center gap-3 rounded-md border p-3 text-left transition-colors hover:brightness-95"
+            class="flex w-full min-h-[4.5rem] items-center gap-3 rounded-md border p-3 text-left transition-colors hover:brightness-95"
             :class="tone(alert).box"
             @click="$emit('click-alert', alert)"
           >
@@ -45,27 +45,20 @@
             </span>
 
             <span class="min-w-0 flex-1">
-              <span class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <span class="truncate text-sm font-semibold text-slate-900">{{ alert.machine?.name }}</span>
-                <span class="badge bg-white" :class="tone(alert).badge">{{ alert.isFullyChecked ? 'Selesai' : timeText(alert) }}</span>
-              </span>
-              <span class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-700">
-                <span class="capitalize">{{ alert.schedule_type }}</span>
-                <span aria-hidden="true">·</span>
-                <span>{{ formatDate(alert.next_due_date) }}</span>
-                <template v-if="alert.machine?.pic_mesin">
-                  <span aria-hidden="true">·</span>
-                  <span>PIC: <span class="font-semibold">{{ alert.machine.pic_mesin.full_name }}</span></span>
-                </template>
-                <template v-if="!alert.isFullyChecked && alert.daysUntil <= 0">
-                  <span aria-hidden="true">·</span>
-                  <span class="font-semibold" :class="alert.isPartiallyChecked ? 'text-amber-800' : 'text-red-800'">
-                    {{ alert.isPartiallyChecked ? `${alert.uncheckedCount} komponen tersisa` : 'Belum dicek' }}
-                  </span>
-                </template>
-              </span>
+            <span class="flex items-center justify-between gap-2">
+              <span class="min-w-0 truncate text-sm font-semibold text-slate-900">{{ alert.machine?.name }}</span>
+              <span class="badge shrink-0 whitespace-nowrap bg-white" :class="tone(alert).badge">{{ alert.isFullyChecked ? 'Selesai' : timeText(alert) }}</span>
             </span>
-
+            <span class="mt-1 block truncate text-xs text-slate-700">
+              <span class="capitalize">{{ alert.schedule_type }}</span>, {{ formatDate(alert.next_due_date) }}
+            </span>
+            <span class="mt-0.5 block h-4 truncate text-xs text-slate-700">
+              <span v-if="!alert.isFullyChecked && alert.daysUntil <= 0" class="font-semibold text-red-800">Belum dicek</span>
+              <template v-if="alert.machine?.pic_mesin">
+                <template v-if="!alert.isFullyChecked && alert.daysUntil <= 0">, </template>PIC: {{ alert.machine.pic_mesin.full_name }}
+              </template>
+            </span>
+          </span>
             <ChevronRight class="size-5 shrink-0 text-slate-600" aria-hidden="true" />
           </button>
         </li>
@@ -94,7 +87,6 @@ defineEmits(['view-all', 'click-alert']);
 // (Selesai, Hari Ini, Telat n hari), jadi warna tidak menjadi satu-satunya penanda.
 const tones = {
   done:    { box: 'border-emerald-200 bg-emerald-50', icon: 'bg-emerald-100 text-emerald-800', badge: 'border-emerald-300 text-emerald-800' },
-  partial: { box: 'border-orange-200 bg-orange-50',   icon: 'bg-orange-100 text-orange-800',   badge: 'border-orange-300 text-orange-800' },
   late:    { box: 'border-red-200 bg-red-50',         icon: 'bg-red-100 text-red-800',         badge: 'border-red-300 text-red-800' },
   today:   { box: 'border-orange-200 bg-orange-50',   icon: 'bg-orange-100 text-orange-800',   badge: 'border-orange-300 text-orange-800' },
   soon:    { box: 'border-amber-200 bg-amber-50',     icon: 'bg-amber-100 text-amber-800',     badge: 'border-amber-300 text-amber-800' },
@@ -102,7 +94,6 @@ const tones = {
 
 const tone = (a) => {
   if (a.isFullyChecked)     return tones.done;
-  if (a.isPartiallyChecked) return tones.partial;
   if (a.daysUntil < 0)      return tones.late;
   if (a.daysUntil === 0)    return tones.today;
   return tones.soon;

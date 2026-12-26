@@ -40,6 +40,10 @@
           role="listbox"
           class="absolute z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-md border border-slate-300 bg-white shadow-lg"
         >
+          <p class="flex items-center gap-2 border-b border-slate-200 bg-white px-3 py-2 text-xs text-slate-800" role="presentation">
+            <span class="size-3 shrink-0 rounded-sm border border-orange-500 bg-orange-50" aria-hidden="true"></span>
+            Latar jingga: bisa dicek sekarang (H-{{ daysBefore }} sampai H+{{ daysAfter }} dari jadwal)
+          </p>
           <template v-for="group in filteredGroups" :key="group.city">
             <div class="border-b border-slate-200 bg-white px-3 pb-1 pt-2 text-xs font-semibold text-slate-700" role="presentation">{{ cityLabel(group.city) }}</div>
             <button
@@ -48,10 +52,12 @@
               role="option"
               :aria-selected="selected === m.id"
               class="menu-item gap-3 py-2 hover:bg-brand-cream focus-visible:bg-brand-cream"
-              :class="[selected === m.id ? 'bg-brand-cream' : '', scheduleStatus(m).rowClass]"
+              :class="selected === m.id ? 'bg-brand-cream' : scheduleStatus(m).rowClass"
               @mousedown.prevent="select(m)"
             >
-              <span class="min-w-0 flex-1 truncate" :class="selected === m.id ? 'font-bold text-brand-brown' : ''">{{ m.name }}</span>
+              <span class="min-w-0 flex-1 truncate" :class="selected === m.id ? 'font-bold text-brand-brown' : ''">
+                <span v-if="scheduleStatus(m).canCheck" class="sr-only">Bisa dicek sekarang: </span>{{ m.name }}
+              </span>
               <span v-if="scheduleStatus(m).label" class="badge shrink-0" :class="scheduleStatus(m).badgeClass">{{ scheduleStatus(m).label }}</span>
               <span class="badge badge-slate shrink-0">{{ m.kota === 'sby' ? 'SBY' : m.kota === 'pasuruan' ? 'PSN' : m.kota }}</span>
             </button>
@@ -85,6 +91,8 @@ const props = defineProps({
   search: { type: String, default: '' },
   selected: { type: [String, Number], default: '' },
   machine: { type: Object, default: null },
+  daysBefore: { type: Number, default: 2 },
+  daysAfter: { type: Number, default: 0 },
 });
 
 const emit = defineEmits(['update:search', 'select', 'clear']);
@@ -122,6 +130,20 @@ const cityLabel = (city) => {
   return map[city] ?? city;
 };
 
+// Mesin bisa dicek bila ada jadwal aktif yang hari ini jatuh di antara H-sebelum dan H+sesudah
+// (diatur admin di pengaturan jendela maintenance).
+const OPEN_ROW = 'bg-orange-50';
+const isWindowOpen = (m) => {
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  return (m.schedules ?? []).filter(sc => sc.is_active !== false).some(sc =>
+    (sc.occurrences ?? []).some(o => {
+      const due = new Date(o.due_date); due.setHours(0, 0, 0, 0);
+      const diff = Math.round((due - today) / 86400000);
+      return diff >= -props.daysAfter && diff <= props.daysBefore;
+    })
+  );
+};
+
 const scheduleStatus = (m) => {
   const today = new Date(); today.setHours(0,0,0,0);
   const monthStart = new Date(today.getFullYear(), today.getMonth(), 1);
@@ -143,18 +165,20 @@ const scheduleStatus = (m) => {
     const checked = new Set((r.actions ?? []).map(a => a.machine_component_id).filter(Boolean)).size;
     return totalComponents > 0 && checked > 0 && checked < totalComponents;
   });
-  if (partialThisMonth) return { label: 'Belum dicek', badgeClass: 'badge-red', rowClass: '', priority: 1 };
+  if (partialThisMonth) { const open = isWindowOpen(m); return { label: 'Belum dicek', badgeClass: 'badge-red', rowClass: open ? OPEN_ROW : '', canCheck: open, priority: open ? 0 : 1 }; }
 
   const period = getCurrentPeriod(m.schedules ?? []);
   if (!period) return { label: null, badgeClass: '', rowClass: '', priority: 9 };
 
   const diffDays = period.diffDays;
+  const canCheck = isWindowOpen(m);
+  const rowClass = canCheck ? OPEN_ROW : '';
 
-  if (diffDays < 0) return { label: `Terlambat ${Math.abs(diffDays)}h`, badgeClass: 'badge-red', rowClass: '', priority: 7 };
-  if (diffDays === 0) return { label: 'Hari ini', badgeClass: 'badge-green', rowClass: '', priority: 2 };
-  if (diffDays === 1) return { label: 'Besok', badgeClass: 'badge-amber', rowClass: '', priority: 3 };
-  if (diffDays <= 7) return { label: `${diffDays} hari lagi`, badgeClass: 'badge-blue', rowClass: '', priority: 4 };
-  return { label: `${diffDays}h lagi`, badgeClass: 'badge-slate', rowClass: '', priority: 6 };
+  if (diffDays < 0) return { label: `Terlambat ${Math.abs(diffDays)}h`, badgeClass: 'badge-red', rowClass, canCheck, priority: canCheck ? 0 : 7 };
+  if (diffDays === 0) return { label: 'Hari ini', badgeClass: 'badge-green', rowClass, canCheck, priority: canCheck ? 0 : 2 };
+  if (diffDays === 1) return { label: 'Besok', badgeClass: 'badge-amber', rowClass, canCheck, priority: canCheck ? 0 : 3 };
+  if (diffDays <= 7) return { label: `${diffDays} hari lagi`, badgeClass: 'badge-blue', rowClass, canCheck, priority: canCheck ? 0 : 4 };
+  return { label: `${diffDays}h lagi`, badgeClass: 'badge-slate', rowClass, canCheck, priority: canCheck ? 0 : 6 };
 };
 
 const closeCombobox = () => { open.value = false; };

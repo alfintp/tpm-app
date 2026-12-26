@@ -78,18 +78,23 @@
       mobile-cards
       dense
       :paginate="false"
+      stable-height
+      row-key="record_id"
+      :reset-key="`${filteredItems.length}|${perPage}`"
       actions-align="right"
       actions-width="w-80"
     >
       <!-- Mesin, waktu, teknisi -->
       <template #cell-machine_name="{ row }">
         <div class="min-w-0">
-          <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
-            <button type="button" class="whitespace-normal break-words text-left text-base font-semibold text-slate-900 hover:text-brand-gradation hover:underline" @click.stop="goToMachine(row.machine_id)">{{ row.machine_name }}</button>
-            <span v-if="row.is_unscheduled" class="badge badge-amber">Luar Jadwal</span>
-            <span v-else-if="row.is_late" class="badge badge-red">Terlambat</span>
+          <!-- Nama dipotong dengan "..." (nama lengkap muncul saat kursor di atasnya), label tetap sebaris -->
+          <div class="flex items-center gap-2">
+            <button type="button" class="min-w-0 truncate text-left text-base font-semibold text-slate-900 hover:text-brand-gradation hover:underline" :title="row.machine_name" @click.stop="goToMachine(row.machine_id)">{{ row.machine_name }}</button>
+            <span v-if="row.is_unscheduled" class="badge badge-amber shrink-0">Luar jadwal</span>
+            <span v-else-if="row.is_late" class="badge badge-red shrink-0">Terlambat</span>
           </div>
-          <p class="text-sm text-slate-700">{{ formatDateTime(row.created_at) }} &middot; {{ row.technician_name ?? '-' }}</p>
+          <p class="truncate text-sm text-slate-700" :title="`${formatDateTime(row.created_at)} \u00B7 ${row.technician_name ?? '-'}`">{{ formatDateTime(row.created_at) }} &middot; {{ row.technician_name ?? '-' }}</p>
+          <p v-if="row.approval_status === 'revision' && row.revision_deadline" class="truncate text-sm font-medium text-blue-800">Batas revisi {{ formatDeadline(row.revision_deadline) }}</p>
         </div>
       </template>
 
@@ -127,10 +132,18 @@
             <button type="button" class="btn btn-success btn-sm w-24" @click.stop="$emit('openDecide', { item: row, decision: 'approved' })">
               <Check aria-hidden="true" /> Setujui
             </button>
-            <button type="button" class="btn btn-danger btn-sm w-24" @click.stop="$emit('openDecide', { item: row, decision: 'rejected' })">
-              <X aria-hidden="true" /> Tolak
+            <button type="button" class="btn btn-warning btn-sm w-24" @click.stop="$emit('openDecide', { item: row, decision: 'revision' })">
+              <RotateCcw aria-hidden="true" /> Revisi
             </button>
           </template>
+          <button
+            v-else-if="row.approval_status === 'revision' && row.technician_id === currentUser?.id"
+            type="button"
+            class="btn btn-primary btn-sm"
+            @click.stop="goToReport(row.machine_id, row.record_id)"
+          >
+            <RotateCcw aria-hidden="true" /> Revisi laporan
+          </button>
           <button
             v-else-if="row.approval_status === 'rejected' && row.technician_id === currentUser?.id"
             type="button"
@@ -160,7 +173,7 @@
         <p class="pl-1 text-sm font-semibold text-slate-900">{{ selectedIds.length }} dipilih</p>
         <div class="flex flex-wrap items-center gap-2">
           <button type="button" class="btn btn-ghost px-3" @click="$emit('clearSelection')">Kosongkan</button>
-          <button type="button" class="btn btn-danger px-3" @click="$emit('bulkDecide', 'rejected')">Tolak</button>
+          <button type="button" class="btn btn-warning px-3" @click="$emit('bulkDecide', 'revision')">Revisi</button>
           <button type="button" class="btn btn-success px-3" @click="$emit('bulkDecide', 'approved')">Setujui</button>
         </div>
       </div>
@@ -214,18 +227,20 @@ const props = defineProps({
 
 defineEmits(['update:searchQuery', 'update:activeFilter', 'update:sortOrder', 'update:currentPage', 'update:perPage', 'update:filterMonth', 'update:cityFilter', 'openDetails', 'openNotes', 'openDecide', 'toggleSelectMode', 'toggleSelect', 'selectAllDecidable', 'clearSelection', 'bulkDecide']);
 
+const formatDeadline = (d) => new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+
 const selectableCount = computed(() => props.filteredItems.filter(props.canDecide).length);
 
 const approvalStats = computed(() => [
   { id: 'all', label: 'Semua', count: props.filteredItems.length, icon: FileText, bgClass: 'bg-slate-700', ringColor: 'ring-slate-700' },
   { id: 'pending', label: props.isApproverUser ? 'Menunggu Anda' : 'Menunggu', count: props.pendingCount, icon: Clock, bgClass: 'bg-amber-700', ringColor: 'ring-amber-700' },
   { id: 'approved', label: 'Disetujui', count: props.approvedCount, icon: CircleCheck, bgClass: 'bg-emerald-700', ringColor: 'ring-emerald-700' },
-  { id: 'rejected', label: 'Ditolak', count: props.rejectedCount, icon: CircleX, bgClass: 'bg-red-700', ringColor: 'ring-red-700' },
+  { id: 'rejected', label: 'Perlu revisi', count: props.rejectedCount, icon: RotateCcw, bgClass: 'bg-blue-700', ringColor: 'ring-blue-700' },
 ]);
 
 // Kolom tabel: Mesin menyerap sisa lebar, kolom lain lebar tetap (tidak ada kolom melebar kosong).
 const tableColumns = [
-  { key: 'machine_name', label: 'Mesin', width: 'w-64', cellClass: 'align-middle whitespace-normal' },
+  { key: 'machine_name', label: 'Mesin', width: 'w-[34%]', cellClass: 'align-middle max-w-0 @3xl:max-w-0' },
   { key: 'approval_status', label: 'Status', cellClass: 'whitespace-nowrap @3xl:whitespace-nowrap', cardFull: true, cardNoLabel: true },
 ];
 </script>

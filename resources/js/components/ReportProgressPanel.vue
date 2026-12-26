@@ -1,55 +1,53 @@
 <template>
-  <ul class="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Saring komponen berdasarkan kategori">
-    <li v-for="summary in progressSummaries" :key="summary.key">
-      <button
-        type="button"
-        class="flex min-h-14 w-full flex-col items-start justify-center rounded-md border px-3 py-1.5 text-left transition-colors"
-        :class="difficultyFilter === summary.key ? 'border-2 border-brand-brown bg-brand-cream' : 'border-slate-500 bg-white hover:bg-slate-50'"
-        :aria-pressed="difficultyFilter === summary.key"
-        @click="emit('update:difficultyFilter', summary.key)"
-      >
-        <span class="flex w-full items-baseline justify-between gap-2">
-          <span class="text-sm font-semibold text-slate-900">{{ summary.label }}</span>
-          <span class="text-sm font-bold" :class="summary.total > 0 && summary.done === summary.total ? 'text-emerald-800' : 'text-slate-900'">{{ summary.done }}/{{ summary.total }}</span>
-        </span>
-        <span class="text-xs text-slate-700">{{ detail(summary) }}</span>
-      </button>
-    </li>
-    <li v-if="!isUnscheduled">
-      <button
-        type="button"
-        class="flex min-h-14 w-full flex-col items-start justify-center rounded-md border px-3 py-1.5 text-left transition-colors"
-        :class="showOnlyPending ? 'border-2 border-amber-700 bg-amber-50' : 'border-slate-500 bg-white hover:bg-slate-50'"
-        :aria-pressed="showOnlyPending"
-        @click="emit('toggle:showOnlyPending')"
-      >
-        <span class="flex w-full items-baseline justify-between gap-2">
-          <span class="text-sm font-semibold text-slate-900">Belum dicek</span>
-          <span class="text-sm font-bold text-slate-900">{{ pendingSummary.total }}</span>
-        </span>
-        <span class="text-xs text-slate-700">{{ showOnlyPending ? 'Hanya yang belum' : 'Tampilkan saja' }}</span>
-      </button>
-    </li>
-  </ul>
+  <section class="panel space-y-2 p-3" aria-labelledby="rp-title">
+    <div class="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+      <h2 id="rp-title" class="text-base font-semibold text-slate-900">
+        {{ done }} dari {{ total }} komponen terisi
+      </h2>
+      <p v-if="showRequirement && remaining > 0" class="text-sm text-slate-700">Semua komponen wajib diisi sebelum laporan dikirim.</p>
+      <p v-else-if="showRequirement && total > 0" class="text-sm font-medium text-emerald-800">Semua komponen sudah terisi.</p>
+    </div>
+
+    <div class="h-2 overflow-hidden rounded-sm bg-slate-200" role="progressbar" :aria-valuenow="done" aria-valuemin="0" :aria-valuemax="total" :aria-label="`${done} dari ${total} komponen terisi`">
+      <div class="h-full bg-emerald-700 transition-[width]" :style="{ width: total ? `${Math.round((done / total) * 100)}%` : '0%' }"></div>
+    </div>
+
+    <SegmentTabs
+      :model-value="statusFilter"
+      :tabs="tabs"
+      label="Saring komponen"
+      :panel-id="panelId"
+      block
+      @update:model-value="emit('update:statusFilter', $event)"
+    />
+  </section>
 </template>
 
 <script setup>
-defineProps({
-  progressSummaries: { type: Array, default: () => [] },
-  difficultyFilter: { type: String, default: 'ringan' },
-  showOnlyPending: { type: Boolean, default: false },
-  pendingSummary: { type: Object, default: () => ({ total: 0, pending: 0 }) },
-  isUnscheduled: { type: Boolean, default: false },
+import { computed } from 'vue';
+import SegmentTabs from './SegmentTabs.vue';
+
+const props = defineProps({
+  total: { type: Number, default: 0 },
+  done: { type: Number, default: 0 },
+  flaggedCount: { type: Number, default: 0 },
+  statusFilter: { type: String, default: 'all' },
+  showRequirement: { type: Boolean, default: false },
+  panelId: { type: String, default: 'report-components' },
 });
 
-const emit = defineEmits(['update:difficultyFilter', 'toggle:showOnlyPending']);
+const emit = defineEmits(['update:statusFilter']);
 
-// Hanya bagian yang bernilai yang ditampilkan, supaya satu baris.
-const detail = (s) => {
-  const parts = [];
-  if (s.pending) parts.push(`${s.pending} belum`);
-  if (s.waiting) parts.push(`${s.waiting} menunggu`);
-  if (s.approved) parts.push(`${s.approved} disetujui`);
-  return parts.length ? parts.join(', ') : (s.total ? 'Selesai' : 'Kosong');
-};
+const remaining = computed(() => Math.max(props.total - props.done, 0));
+
+// Tab pertama selalu "Semua komponen". "Ditandai" hanya muncul saat revisi.
+const tabs = computed(() => {
+  const list = [
+    { key: 'all', label: 'Semua komponen' },
+    { key: 'todo', label: 'Belum diisi', badge: remaining.value, badgeTone: 'amber' },
+    { key: 'done', label: 'Sudah diisi' },
+  ];
+  if (props.flaggedCount > 0) list.push({ key: 'flagged', label: 'Ditandai approver', badge: props.flaggedCount, badgeTone: 'red' });
+  return list;
+});
 </script>

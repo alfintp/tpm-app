@@ -13,7 +13,8 @@
   </div>
 
   <!-- Cards -->
-  <ul v-else class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]">
+  <StableHeight v-else :reset-key="`${machines.length}|${perPage}`">
+  <ul class="grid gap-4 grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]">
     <li v-for="machine in paginatedMachines" :key="machine.id" class="min-w-0">
       <DashboardMachineCard
         :machine="machine"
@@ -22,6 +23,7 @@
       />
     </li>
   </ul>
+  </StableHeight>
 
   <!-- Pagination -->
   <TablePagination
@@ -43,6 +45,7 @@ import { router } from '@inertiajs/vue3';
 import { SearchX } from 'lucide-vue-next';
 import DashboardMachineCard from './DashboardMachineCard.vue';
 import TablePagination from './TablePagination.vue';
+import StableHeight from './StableHeight.vue';
 
 const props = defineProps({
   machines: { type: Array, default: () => [] },

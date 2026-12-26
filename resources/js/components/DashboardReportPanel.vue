@@ -15,8 +15,8 @@
       </div>
     </div>
 
-    <!-- Ringkasan: baris atas = pengecekan komponen, baris bawah = ketepatan waktu dan penggantian. Tiap kotak menyaring daftar mesin. -->
-    <ul class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Ringkasan laporan, ketuk untuk menyaring daftar mesin">
+    <!-- Ringkasan per mesin: sudah atau belum dicek, ketepatan waktu, laporan di luar jadwal, penggantian. Tiap kotak menyaring daftar mesin. -->
+    <ul class="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6" aria-label="Ringkasan laporan, ketuk untuk menyaring daftar mesin">
       <li v-for="box in statBoxes" :key="box.key">
         <button
           type="button"
@@ -49,6 +49,9 @@
       :machine="summaryModal.machine"
       @close="summaryModal.show = false"
     />
+
+    <!-- Gambaran besar dulu: kepatuhan jadwal per bulan, baru rincian per mesin -->
+    <ComplianceCard v-if="canSeeSummary" />
 
     <!-- Detail per mesin -->
     <section class="panel" aria-labelledby="detail-mesin-title">
@@ -108,7 +111,8 @@
         <p class="mt-1 text-sm text-slate-600">Ganti bulan atau minggu, atau hapus filter masalah di atas.</p>
       </div>
 
-      <ul v-else class="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-4 p-4">
+      <StableHeight v-else :reset-key="`${machineRows.length}|${perPage}`">
+      <ul class="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-4 p-4">
         <li v-for="row in paginatedMachineRows" :key="row.machine.id" class="min-w-0">
           <article class="flex h-full flex-col rounded-lg border border-slate-200 bg-white p-4">
             <!-- Kepala kartu: nama, lokasi, kondisi -->
@@ -133,30 +137,14 @@
             </div>
 
             <!-- Metrik -->
-            <div class="mt-4 grid grid-cols-2 gap-2">
-              <div class="rounded-md bg-slate-100 px-3 py-2">
-                <p class="text-xs font-medium text-slate-700">Laporan</p>
-                <p class="text-lg font-bold text-slate-900">{{ row.total }}</p>
-              </div>
-              <div class="rounded-md bg-slate-100 px-3 py-2">
-                <p class="text-xs font-medium text-slate-700">Komponen dicek</p>
-                <p class="text-lg font-bold text-slate-900">{{ row.checked }}<span class="text-sm font-semibold text-slate-700">/{{ row.totalComponents }}</span></p>
-              </div>
-            </div>
-            <div class="mt-2 h-2 w-full overflow-hidden rounded-sm bg-slate-200" role="img" :aria-label="`${row.checked} dari ${row.totalComponents} komponen sudah dicek`">
-              <div class="h-full rounded-sm transition-[width]" :class="row.checkBarClass" :style="{ width: row.checkPct + '%' }"></div>
+            <div class="mt-4 rounded-md bg-slate-100 px-3 py-2">
+              <p class="text-xs font-medium text-slate-700">Laporan</p>
+              <p class="text-lg font-bold text-slate-900">{{ row.total }}</p>
             </div>
 
-            <!-- Status approval -->
+            <!-- Status pemeriksaan dan masalah -->
             <div class="mt-3 flex min-h-6 flex-wrap items-center gap-1.5">
-              <span v-if="row.approved" class="badge badge-green">{{ row.approved }} disetujui</span>
-              <span v-if="row.pending" class="badge badge-amber">{{ row.pending }} menunggu</span>
-              <span v-if="row.rejected" class="badge badge-red">{{ row.rejected }} ditolak</span>
-              <span v-if="!row.approved && !row.pending && !row.rejected" class="text-sm text-slate-600">Belum ada approval</span>
-            </div>
-
-            <!-- Masalah -->
-            <div v-if="row.issues.length" class="mt-2 flex flex-wrap gap-1.5">
+              <span class="badge" :class="row.checkState === 'full' ? 'badge-green' : 'badge-red'">{{ row.checkState === 'full' ? 'Sudah dicek' : 'Belum dicek' }}</span>
               <span v-for="(issue, idx) in row.issues" :key="idx" class="badge" :class="issue.class">{{ issue.label }}</span>
             </div>
 
@@ -170,6 +158,7 @@
           </article>
         </li>
       </ul>
+      </StableHeight>
 
       <TablePagination
         class="rounded-b-lg"
@@ -183,18 +172,18 @@
       />
     </section>
 
-    <!-- Ringkasan operasional: di bawah detail mesin, selebar penuh -->
-    <ComplianceCard v-if="canSeeSummary" />
+    <!-- Ringkasan operasional lain, di bawah detail mesin, selebar penuh -->
     <StockSummaryCard v-if="canSeeSummary" />
     <UserActivityCard v-if="canSeeSummary" />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, watch } from 'vue';
+import { ref, computed, watch, onBeforeUnmount } from 'vue';
 import { router } from '@inertiajs/vue3';
 import ReportStatModal from './ReportStatModal.vue';
 import TablePagination from './TablePagination.vue';
+import StableHeight from './StableHeight.vue';
 import DashboardFilters from './DashboardFilters.vue';
 import MachineSummaryModal from './MachineSummaryModal.vue';
 import ComplianceCard from './insights/ComplianceCard.vue';
@@ -204,6 +193,10 @@ import RecapModal from './insights/RecapModal.vue';
 import InsightFilterBar from './insights/InsightFilterBar.vue';
 import { FileText, Check, ChevronRight, ClipboardList, SearchX, MapPin, Eye } from 'lucide-vue-next';
 import { filters, dateRange, inWeek, periodText } from '../lib/insightFilters.js';
+import { saveState, takeState } from '../lib/backRestore.js';
+
+// Dipulihkan hanya saat kembali dari halaman lain, supaya filter dan halaman tabel tidak kembali ke awal.
+const restored = takeState('dashboard-report');
 
 const showRecap = ref(false);
 
@@ -242,9 +235,9 @@ const location = computed({
   get: () => props.location,
   set: (v) => emit('update:location', v),
 });
-const activeIssueFilters = ref([]);
-const currentPage = ref(1);
-const perPage = ref(10);
+const activeIssueFilters = ref(restored?.issues ?? []);
+const currentPage = ref(restored?.page ?? 1);
+const perPage = ref(restored?.perPage ?? 10);
 const statModal = ref({ show: false, title: '', mode: 'records', records: [], replacements: [] });
 const summaryModal = ref({ show: false, machine: null });
 
@@ -255,9 +248,8 @@ const openSummary = (machine) => {
 const issueFilters = [
   { key: 'late', label: 'Terlambat', activeClass: 'border-rose-500 bg-rose-50 text-rose-800' },
   { key: 'unscheduled', label: 'Luar Jadwal', activeClass: 'border-blue-700 bg-blue-50 text-blue-800' },
-  { key: 'rejected', label: 'Ditolak', activeClass: 'border-red-500 bg-red-50 text-red-800' },
+  { key: 'revision', label: 'Perlu Revisi', activeClass: 'border-blue-700 bg-blue-50 text-blue-800' },
   { key: 'replacement', label: 'Ganti Komponen', activeClass: 'border-orange-500 bg-orange-50 text-orange-800' },
-  { key: 'incomplete', label: 'Cek Tidak Lengkap', activeClass: 'border-amber-500 bg-amber-50 text-amber-800' },
 ];
 
 const toggleIssueFilter = (key) => {
@@ -288,11 +280,10 @@ const selectedMonthLabel = computed(() => {
 const reportTitle = computed(() => (filters.week ? `Minggu ${periodText().replace(/^Minggu /, '')}` : `Bulan ${selectedMonthLabel.value}`));
 const periodName = computed(() => (filters.week ? 'minggu terpilih (Senin–Sabtu)' : 'bulan terpilih'));
 
-const getStatus = (record) => {
-  if (record.latest_approval?.decision === 'rejected') return 'rejected';
-  if (record.latest_approval?.decision === 'approved') return 'approved';
-  return 'pending';
-};
+// Penolakan lama (sebelum ada revisi) tidak dihitung sebagai pengecekan.
+const isRejected = (record) => record.latest_approval?.decision === 'rejected';
+// Approver meminta revisi dan pembuat laporan belum menyelesaikannya.
+const isRevisionOpen = (record) => record.latest_approval?.decision === 'revision' && !record.latest_approval?.resolved_at;
 
 // Data bulan terpilih, dipersempit ke minggu bila filter minggu aktif.
 // Kotak angka dan kartu mesin sama-sama membaca daftar ini.
@@ -309,84 +300,6 @@ const recordsInMonth = computed(() => {
   return list.sort((a, b) => new Date(b.record.maintenance_date) - new Date(a.record.maintenance_date));
 });
 
-const stats = computed(() => {
-  let total = 0, approved = 0, pending = 0, rejected = 0, onTime = 0, late = 0, unscheduled = 0, replacements = 0;
-  const machineIds = new Set();
-  for (const { machine, record } of recordsInMonth.value) {
-    total++;
-    machineIds.add(machine.id);
-    const status = getStatus(record);
-    if (status === 'approved') approved++;
-    else if (status === 'rejected') rejected++;
-    else pending++;
-    if (record.is_unscheduled) unscheduled++;
-    else if (record.is_late) late++;
-    else onTime++;
-    replacements += (record.actions ?? []).filter(a => a.action_type === 'replace').length;
-  }
-  return {
-    total,
-    machinesWithReports: machineIds.size,
-    approved,
-    pending,
-    rejected,
-    onTime,
-    late,
-    unscheduled,
-    replacements,
-  };
-});
-
-const statusArcs = computed(() => {
-  const { approved, pending, rejected, total } = stats.value;
-  if (!total) return [];
-  const pct = v => (v / total) * 100;
-  let offset = 264;
-  const arcs = [];
-  [
-    { value: approved, color: '#22c55e' },
-    { value: pending, color: '#f59e0b' },
-    { value: rejected, color: '#ef4444' },
-  ].forEach(({ value, color }) => {
-    if (!value) return;
-    const dash = 264 * (pct(value) / 100);
-    arcs.push({ color, offset: offset - dash });
-    offset -= dash;
-  });
-  return arcs;
-});
-
-const timelinessPct = computed(() => {
-  const { onTime, late, unscheduled, total } = stats.value;
-  if (!total) return { onTime: 0, late: 0, unscheduled: 0 };
-  return {
-    onTime: Math.round((onTime / total) * 100),
-    late: Math.round((late / total) * 100),
-    unscheduled: Math.round((unscheduled / total) * 100),
-  };
-});
-
-const componentCheckSummary = computed(() => {
-  let totalComponents = 0, checkedComponents = 0;
-  for (const machine of props.machines) {
-    const compCount = machine.components_count ?? machine.components?.length ?? 0;
-    if (!compCount) continue;
-    const checkedIds = new Set();
-    for (const record of machine.records ?? []) {
-      if (!record.maintenance_date || !record.maintenance_date.startsWith(selectedMonth.value)) continue;
-      if (record.status !== 'completed') continue;
-      if (getStatus(record) === 'rejected') continue;
-      for (const action of record.actions ?? []) {
-        if (action.machine_component_id) checkedIds.add(action.machine_component_id);
-      }
-    }
-    totalComponents += compCount;
-    checkedComponents += Math.min(checkedIds.size, compCount);
-  }
-  return { totalComponents, checkedComponents, pct: totalComponents ? Math.round((checkedComponents / totalComponents) * 100) : 0 };
-});
-
-const componentCheckPct = computed(() => componentCheckSummary.value.pct);
 
 const dashboardReplacementItems = computed(() => {
   const items = [];
@@ -421,7 +334,7 @@ const machineSummary = computed(() => {
       entry.latest = record;
     }
     // Track latest completed & approved record for timeliness
-    if (record.status === 'completed' && getStatus(record) !== 'rejected') {
+    if (record.status === 'completed' && !isRejected(record)) {
       if (!entry.latestCompleted || new Date(record.maintenance_date) > new Date(entry.latestCompleted.maintenance_date)) {
         entry.latestCompleted = record;
       }
@@ -450,7 +363,7 @@ const machineSummary = computed(() => {
     if (entry) {
       for (const record of entry.records) {
         replacements += (record.actions ?? []).filter(a => a.action_type === 'replace').length;
-        if (record.status === 'completed' && getStatus(record) !== 'rejected' && !record.is_unscheduled) {
+        if (record.status === 'completed' && !isRejected(record) && !record.is_unscheduled) {
           for (const action of record.actions ?? []) {
             if (action.machine_component_id) checkedIds.add(action.machine_component_id);
           }
@@ -461,7 +374,6 @@ const machineSummary = computed(() => {
     const checked = Math.min(checkedIds.size, totalComponents);
     let checkState = 'none';
     if (totalComponents && checked === totalComponents) checkState = 'full';
-    else if (checked > 0) checkState = 'partial';
 
     // Timeliness: only categorize when all components are checked (full progress)
     // Check ALL completed & non-rejected records, if any is late, machine is late
@@ -472,14 +384,14 @@ const machineSummary = computed(() => {
     if (entry) {
       // Unscheduled is independent of checkState
       const unscheduledRecords = entry.records.filter(r =>
-        r.status === 'completed' && getStatus(r) !== 'rejected' && r.is_unscheduled
+        r.status === 'completed' && !isRejected(r) && r.is_unscheduled
       );
       isUnscheduled = unscheduledRecords.length > 0;
 
       // Timeliness only for scheduled records when fully checked
       if (checkState === 'full') {
         const completedRecords = entry.records.filter(r =>
-          r.status === 'completed' && getStatus(r) !== 'rejected' && !r.is_unscheduled
+          r.status === 'completed' && !isRejected(r) && !r.is_unscheduled
         );
         if (completedRecords.length > 0) {
           const hasLate = completedRecords.some(r => r.is_late);
@@ -515,10 +427,7 @@ const tones = {
 };
 
 const statBoxes = computed(() => {
-  const total = machineSummary.value.length;
-  const withProgress = machineSummary.value.filter(s => s.checkState === 'full' || s.checkState === 'partial').length;
   const full = machineSummary.value.filter(s => s.checkState === 'full').length;
-  const partial = machineSummary.value.filter(s => s.checkState === 'partial').length;
   const none = machineSummary.value.filter(s => s.checkState === 'none').length;
   const onTime = machineSummary.value.filter(s => s.isOnTime).length;
   const late = machineSummary.value.filter(s => s.isLate).length;
@@ -526,41 +435,16 @@ const statBoxes = computed(() => {
   const replacementCount = machineSummary.value.reduce((sum, s) => sum + s.replacementCount, 0);
 
   return [
-    { key: 'totalMachines', label: filters.week ? 'Mesin Terjadwal' : 'Mesin', value: `${withProgress} / ${total}`, tone: tones.slate },
-    { key: 'fullyChecked', label: 'Dicek Semua', value: full, tone: tones.emerald },
-    { key: 'partialChecked', label: 'Dicek Sebagian', value: partial, tone: tones.amber },
-    { key: 'notChecked', label: 'Tidak Dicek', value: none, tone: tones.rose },
+    { key: 'fullyChecked', label: 'Sudah Dicek', value: full, tone: tones.emerald },
+    { key: 'notChecked', label: 'Belum Dicek', value: none, tone: tones.rose },
     { key: 'onTime', label: 'Tepat Waktu', value: onTime, tone: tones.emerald },
     { key: 'late', label: 'Terlambat', value: late, tone: tones.rose },
-    { key: 'unscheduled', label: 'Diluar Jadwal', value: unscheduled, tone: tones.indigo },
+    { key: 'unscheduled', label: 'Luar Jadwal', value: unscheduled, tone: tones.indigo },
     { key: 'replacement', label: 'Ganti Komponen', value: replacementCount, tone: tones.orange },
   ];
 });
 
-const dashboardRecordToModal = ({ machine, record }, statusOverride) => ({
-  machine_name: machine.name ?? '-',
-  maintenance_date: record.maintenance_date,
-  technician_name: record.technician?.full_name ?? '-',
-  notes: record.notes ?? '',
-  status: statusOverride ?? getStatus(record),
-  is_late: record.is_late,
-  is_unscheduled: record.is_unscheduled,
-});
-
-const makeModalItem = ({ machine, latest }) => {
-  if (latest) return dashboardRecordToModal({ machine, record: latest });
-  return {
-    machine_name: machine.name ?? '-',
-    maintenance_date: '',
-    technician_name: '-',
-    notes: '',
-    status: 'no_report',
-    is_late: false,
-    is_unscheduled: false,
-  };
-};
-
-const activeStatFilter = ref(null);
+const activeStatFilter = ref(restored?.stat ?? null);
 
 const toggleStatFilter = (key) => {
   if (key === 'replacement') {
@@ -585,9 +469,6 @@ const openStat = (key) => {
   toggleStatFilter(key);
 };
 
-const fullyCheckedMachineCount = computed(() => machineRows.value.filter(r => r.checkState === 'full').length);
-const partialCheckedMachineCount = computed(() => machineRows.value.filter(r => r.checkState === 'partial').length);
-const uncheckedMachineCount = computed(() => machineRows.value.filter(r => r.checkState === 'none').length);
 
 const getColorTheme = (pct) => {
   if (!pct && pct !== 0) return { textClass: 'text-slate-700' };
@@ -603,9 +484,7 @@ const machineRows = computed(() => {
       map[machine.id] = {
         machine,
         total: 0,
-        approved: 0,
-        pending: 0,
-        rejected: 0,
+        revision: 0,
         late: 0,
         unscheduled: 0,
         replacements: 0,
@@ -618,15 +497,12 @@ const machineRows = computed(() => {
     if (!row.latestRecord || new Date(record.maintenance_date) > new Date(row.latestRecord.maintenance_date)) {
       row.latestRecord = record;
     }
-    const status = getStatus(record);
-    if (status === 'approved') row.approved++;
-    else if (status === 'rejected') row.rejected++;
-    else row.pending++;
+    if (isRevisionOpen(record)) row.revision++;
     if (record.is_unscheduled) row.unscheduled++;
     else if (record.is_late) row.late++;
     row.replacements += (record.actions ?? []).filter(a => a.action_type === 'replace').length;
 
-    if (record.status === 'completed' && status !== 'rejected') {
+    if (record.status === 'completed' && !isRejected(record)) {
       for (const action of record.actions ?? []) {
         if (action.machine_component_id) row.checkedIds.add(action.machine_component_id);
       }
@@ -639,28 +515,22 @@ const machineRows = computed(() => {
     const pct = totalComponents ? Math.round((checked / totalComponents) * 100) : 0;
     let checkState = 'none';
     if (totalComponents && checked === totalComponents) checkState = 'full';
-    else if (checked > 0) checkState = 'partial';
 
     const issues = [];
     if (row.late) issues.push({ label: `${row.late} Terlambat`, class: 'badge-red' });
     if (row.unscheduled) issues.push({ label: `${row.unscheduled} Luar Jadwal`, class: 'border-blue-200 bg-blue-50 text-blue-800' });
-    if (row.rejected) issues.push({ label: `${row.rejected} Ditolak`, class: 'badge-red' });
+    if (row.revision) issues.push({ label: `${row.revision} Perlu revisi`, class: 'badge-blue' });
     if (row.replacements) issues.push({ label: `${row.replacements} Ganti`, class: 'border-orange-200 bg-orange-50 text-orange-800' });
-    if (checkState === 'partial' || checkState === 'none') {
-      issues.push({ label: `Cek ${checked}/${totalComponents}`, class: 'badge-amber' });
-    }
 
     return {
       machine: row.machine,
       total: row.total,
-      approved: row.approved,
-      pending: row.pending,
-      rejected: row.rejected,
+      revision: row.revision,
       totalComponents,
       checked,
       checkPct: pct,
       checkState,
-      checkBarClass: checkState === 'full' ? 'bg-emerald-700' : checkState === 'partial' ? 'bg-amber-700' : 'bg-slate-500',
+      checkBarClass: checkState === 'full' ? 'bg-emerald-700' : 'bg-slate-500',
       issues,
       late: row.late,
       unscheduled: row.unscheduled,
@@ -680,7 +550,6 @@ const machineRows = computed(() => {
       if (!s) return false;
       if (key === 'totalMachines') return true;
       if (key === 'fullyChecked') return s.checkState === 'full';
-      if (key === 'partialChecked') return s.checkState === 'partial';
       if (key === 'notChecked') return s.checkState === 'none';
       if (key === 'onTime') return s.isOnTime;
       if (key === 'late') return s.isLate;
@@ -694,9 +563,8 @@ const machineRows = computed(() => {
       for (const key of activeIssueFilters.value) {
         if (key === 'late' && row.late) return true;
         if (key === 'unscheduled' && row.unscheduled) return true;
-        if (key === 'rejected' && row.rejected) return true;
+        if (key === 'revision' && row.revision) return true;
         if (key === 'replacement' && row.replacements) return true;
-        if (key === 'incomplete' && row.checkState !== 'full') return true;
       }
       return false;
     });
@@ -716,5 +584,14 @@ const paginatedMachineRows = computed(() => {
 
 watch([selectedMonth, activeIssueFilters, activeStatFilter, perPage], () => {
   currentPage.value = 1;
+});
+
+onBeforeUnmount(() => {
+  saveState('dashboard-report', {
+    issues: activeIssueFilters.value,
+    page: currentPage.value,
+    perPage: perPage.value,
+    stat: activeStatFilter.value,
+  });
 });
 </script>

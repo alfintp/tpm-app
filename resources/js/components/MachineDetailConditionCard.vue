@@ -46,9 +46,9 @@
         </ul>
       </div>
 
-      <!-- Progres laporan bulan ini -->
+      <!-- Laporan bulan ini -->
       <div v-if="coverageStatsByPeriod && coverageStatsByPeriod.length" class="p-3">
-        <h3 class="mb-1.5 text-sm font-semibold text-slate-900">Progres laporan bulan ini</h3>
+        <h3 class="mb-1.5 text-sm font-semibold text-slate-900">Laporan bulan ini</h3>
         <div class="grid gap-2 sm:grid-cols-2">
           <template v-for="(periodStats, periodIdx) in coverageStatsByPeriod" :key="periodIdx">
             <div v-if="periodStats.length > 0" class="rounded-lg border" :class="getPeriodCardClass(periodIdx)">
@@ -61,16 +61,11 @@
                   <span v-if="getPeriodScheduleDaysLabel(periodIdx)" :class="getPeriodScheduleDaysClass(periodIdx)">{{ getPeriodScheduleDaysLabel(periodIdx) }}</span>
                 </p>
               </div>
-              <ul class="space-y-0.5 px-2.5 py-1.5">
-                <li v-for="stat in periodStats" :key="stat.role" class="flex items-center justify-between gap-2 text-sm">
-                  <span class="text-slate-800">{{ stat.bucket === 'berat' ? 'Berat' : 'Ringan' }}</span>
-                  <span class="flex items-center gap-1.5 font-semibold" :class="coverageStatBadgeClass(stat)">
-                    <svg class="size-4 shrink-0" :class="coverageStatIconClass(stat)" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" :d="coverageStatIcon(stat)" /></svg>
-                    {{ stat.checked }}/{{ stat.total }}
-                    <span class="font-normal">{{ coverageStatLabel(stat) }}</span>
-                  </span>
-                </li>
-              </ul>
+              <p class="flex items-center gap-1.5 px-2.5 py-1.5 text-sm font-semibold" :class="periodStats.every(st => st.checked >= st.total) ? 'text-emerald-800' : 'text-red-800'">
+                <CircleCheck v-if="periodStats.every(st => st.checked >= st.total)" class="size-4 shrink-0" aria-hidden="true" />
+                <CircleX v-else class="size-4 shrink-0" aria-hidden="true" />
+                {{ periodStats.every(st => st.checked >= st.total) ? 'Sudah dilaporkan' : 'Belum dilaporkan' }}
+              </p>
             </div>
           </template>
         </div>
@@ -80,7 +75,7 @@
 </template>
 
 <script setup>
-import { User, CalendarDays } from 'lucide-vue-next';
+import { User, CalendarDays, CircleCheck, CircleX } from 'lucide-vue-next';
 
 defineProps({
   machine: { type: Object, default: null },

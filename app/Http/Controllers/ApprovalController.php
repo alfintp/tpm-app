@@ -57,8 +57,8 @@ class ApprovalController extends Controller
         }
 
         $validated = $request->validate([
-            'steps' => 'present|array',
-            'steps.*.reporter_role' => 'required|string|max:50',
+            'steps' => 'required|array|min:1',
+            'steps.*.reporter_role' => 'nullable|string|max:50',
             'steps.*.role' => 'required|in:' . implode(',', $approvableRoles),
         ]);
 
@@ -94,11 +94,9 @@ class ApprovalController extends Controller
             // Remove old flow steps so step_order can be reused without unique conflicts
             ApprovalFlowStep::query()->delete();
 
-            // Group input steps by reporter_role to assign step_order sequentially
-            $groupedSteps = [];
-            foreach ($validated['steps'] as $step) {
-                $groupedSteps[$step['reporter_role']][] = $step['role'];
-            }
+            // Hanya ada satu alur untuk semua pelapor (grup 'default', tampil sebagai "TPM").
+            // Laporan yang sedang berjalan tidak ikut berubah karena sudah membawa snapshot alurnya sendiri.
+            $groupedSteps = ['default' => array_map(fn ($step) => $step['role'], $validated['steps'])];
 
             foreach ($groupedSteps as $reporterRole => $approverRoles) {
                 $order = 1;
@@ -139,7 +137,7 @@ class ApprovalController extends Controller
             'technician:id,full_name,role',
             'actions:id,record_id,machine_component_id,action_type,condition_before_pct,condition_after_pct,description',
             'actions.component:id,name,specification,difficulty',
-            'approvals:id,record_id,approver_id,step_order,decision,notes,decided_at',
+            'approvals:id,record_id,approver_id,step_order,decision,notes,decided_at,resolved_at,flagged_component_ids',
             'approvals.approver:id,full_name',
         ])
         ->where('status', 'completed')
@@ -171,6 +169,7 @@ class ApprovalController extends Controller
                 'notes'           => $record->notes,
                 'actions_count'   => $record->actions->count(),
                 'actions'         => $record->actions->map(fn($a) => [
+                    'component_id'       => $a->machine_component_id,
                     'component_name'     => $a->component?->name,
                     'component_spec'     => $a->component?->specification,
                     'component_difficulty' => $a->component?->difficulty,
@@ -180,6 +179,9 @@ class ApprovalController extends Controller
                     'description'        => $a->description,
                 ]),
                 'approval_status' => $state['approval_status'],
+                'revision_deadline' => $state['revision_deadline'] ?? null,
+                'flagged_component_ids' => $state['flagged_component_ids'] ?? [],
+                'revision_round'  => $state['revision_round'] ?? 0,
                 'approval_id'     => $state['approval_id'],
                 'approval_notes'  => $state['approval_notes'],
                 'approved_by'     => $state['approved_by'],
@@ -232,6 +234,7 @@ class ApprovalController extends Controller
             'notes'           => $record->notes,
             'actions_count'   => $record->actions->count(),
             'actions'         => $record->actions->map(fn($a) => [
+                'component_id'       => $a->machine_component_id,
                 'component_name'     => $a->component?->name,
                 'component_spec'     => $a->component?->specification,
                 'component_difficulty' => $a->component?->difficulty,
@@ -246,6 +249,9 @@ class ApprovalController extends Controller
                 ])->values(),
             ]),
             'approval_status' => $state['approval_status'],
+            'revision_deadline' => $state['revision_deadline'] ?? null,
+            'flagged_component_ids' => $state['flagged_component_ids'] ?? [],
+            'revision_round'  => $state['revision_round'] ?? 0,
             'approval_id'     => $state['approval_id'],
             'approval_notes'  => $state['approval_notes'],
             'approved_by'     => $state['approved_by'],
@@ -257,8 +263,6 @@ class ApprovalController extends Controller
             'pending_role_display' => $state['pending_role_display'] ?? null,
             'approvals'       => $state['approvals'],
             'flow_steps'        => $state['flow_steps'],
-            'component_stats'   => $this->computeComponentStats($record),
-            'monthly_progress'  => $this->computeMonthlyProgress($record),
         ]);
     }
 
@@ -275,14 +279,16 @@ class ApprovalController extends Controller
         }
 
         $validated = $request->validate([
-            'decision' => 'required|in:approved,rejected',
-            'notes'    => $request->input('decision') === 'rejected' ? 'required|string|min:3' : 'nullable|string',
+            'decision' => 'required|in:approved,revision',
+            'notes'    => $request->input('decision') === 'revision' ? 'required|string|min:3' : 'nullable|string',
+            'flagged_component_ids' => 'nullable|array',
+            'flagged_component_ids.*' => 'string',
         ], [
-            'notes.required' => 'Alasan penolakan wajib diisi.',
-            'notes.min' => 'Alasan penolakan minimal 3 karakter.',
+            'notes.required' => 'Catatan revisi wajib diisi supaya pembuat laporan tahu apa yang perlu diperbaiki.',
+            'notes.min' => 'Catatan revisi minimal 3 karakter.',
         ]);
 
-        return $this->processDecision($authUser, $recordId, $validated['decision'], $validated['notes'] ?? null);
+        return $this->processDecision($authUser, $recordId, $validated['decision'], $validated['notes'] ?? null, $validated['flagged_component_ids'] ?? null);
     }
 
     public function bulkDecide(Request $request)
@@ -298,7 +304,7 @@ class ApprovalController extends Controller
         }
 
         $validated = $request->validate([
-            'decision'          => 'required|in:approved,rejected',
+            'decision'          => 'required|in:approved,revision',
             'items'             => 'required|array|min:1|max:50',
             'items.*.record_id' => 'required|string|distinct',
             'items.*.notes'     => 'nullable|string|max:2000',
@@ -306,15 +312,15 @@ class ApprovalController extends Controller
             'items.max' => 'Maksimal 50 laporan per proses.',
         ]);
 
-        $isRejected = $validated['decision'] === 'rejected';
+        $isRevision = $validated['decision'] === 'revision';
         $results = [];
 
         foreach ($validated['items'] as $item) {
             $recordId = $item['record_id'];
             $notes = $item['notes'] ?? null;
 
-            if ($isRejected && mb_strlen(trim((string) $notes)) < 3) {
-                $results[] = ['record_id' => $recordId, 'ok' => false, 'code' => 422, 'message' => 'Alasan penolakan wajib diisi minimal 3 karakter.'];
+            if ($isRevision && mb_strlen(trim((string) $notes)) < 3) {
+                $results[] = ['record_id' => $recordId, 'ok' => false, 'code' => 422, 'message' => 'Catatan revisi wajib diisi minimal 3 karakter.'];
                 continue;
             }
 
@@ -336,7 +342,7 @@ class ApprovalController extends Controller
         $successCount = count(array_filter($results, fn ($r) => $r['ok']));
 
         if ($successCount > 0) {
-            $decisionWord = $validated['decision'] === 'approved' ? 'Menyetujui' : 'Menolak';
+            $decisionWord = $validated['decision'] === 'approved' ? 'Menyetujui' : 'Meminta revisi';
             ActivityLog::log(
                 "Bulk Decision Laporan ({$validated['decision']})",
                 "{$decisionWord} {$successCount} laporan sekaligus, gagal " . (count($results) - $successCount)
@@ -350,9 +356,9 @@ class ApprovalController extends Controller
         ]);
     }
 
-    private function processDecision($authUser, string $recordId, string $decision, ?string $notes)
+    private function processDecision($authUser, string $recordId, string $decision, ?string $notes, ?array $flagged = null)
     {
-        $validated = ['decision' => $decision, 'notes' => $notes];
+        $validated = ['decision' => $decision, 'notes' => $notes, 'flagged' => $flagged];
 
         $record = MaintenanceRecord::with(['actions', 'machine', 'approvals'])->find($recordId);
         if (!$record) {
@@ -380,7 +386,13 @@ class ApprovalController extends Controller
         }
 
         if ($state['approval_status'] === 'rejected') {
-            return response()->json(['message' => 'Laporan ini sudah ditolak.'], 409);
+            return response()->json(['message' => 'Laporan lama ini sudah ditolak sebelum sistem revisi dipakai.'], 409);
+        }
+        if ($state['approval_status'] === 'revision') {
+            return response()->json(['message' => 'Laporan ini sedang menunggu revisi dari pembuat laporan.'], 409);
+        }
+        if ($state['approval_status'] === 'revision_expired') {
+            return response()->json(['message' => 'Tenggat revisi laporan ini (akhir bulan jadwal) sudah lewat.'], 409);
         }
         if ($state['approval_status'] === 'approved') {
             return response()->json(['message' => 'Laporan ini sudah disetujui sepenuhnya.'], 409);
@@ -411,13 +423,14 @@ class ApprovalController extends Controller
                 'step_order'  => $currentStep,
                 'decision'    => $validated['decision'],
                 'notes'       => $validated['notes'] ?? null,
+                'flagged_component_ids' => $validated['decision'] === 'revision' ? ($validated['flagged'] ?: null) : null,
                 'decided_at'  => Carbon::now(),
             ]);
 
             $isLastStep = $currentStep >= $steps->count();
 
-            if ($validated['decision'] === 'rejected') {
-                // No data changes on rejection
+            if ($validated['decision'] === 'revision') {
+                // Permintaan revisi tidak mengubah data laporan; pembuat laporan yang mengisi ulang.
             } elseif ($isLastStep) {
                 // Final approval: apply deferred component and machine updates
                 foreach ($record->actions as $action) {
@@ -469,7 +482,7 @@ class ApprovalController extends Controller
             }
 
             $machineName = $record->machine?->name ?? 'Mesin';
-            $statusWord  = $validated['decision'] === 'approved' ? 'Menyetujui' : 'Menolak';
+            $statusWord  = $validated['decision'] === 'approved' ? 'Menyetujui' : 'Meminta revisi untuk';
             ActivityLog::log(
                 "Decision Laporan ({$validated['decision']})",
                 "{$statusWord} laporan maintenance mesin: {$machineName} pada tahap {$currentStep}"
@@ -543,6 +556,29 @@ class ApprovalController extends Controller
             ];
         }
 
+        // Permintaan revisi yang belum diselesaikan pembuat laporan
+        $revision = $record->unresolvedRevision();
+        if ($revision) {
+            $deadline = $record->revisionDeadline();
+            return [
+                'approval_status' => now()->greaterThan($deadline) ? 'revision_expired' : 'revision',
+                'approval_id' => $revision->id,
+                'approval_notes' => $revision->notes,
+                'approved_by' => $revision->approver?->full_name,
+                'decided_at' => $revision->decided_at,
+                'current_step' => $revision->step_order,
+                'completed_steps' => $decisions->where('decision', 'approved')->count(),
+                'total_steps' => $totalSteps,
+                'pending_role' => null,
+                'pending_role_display' => null,
+                'revision_deadline' => $deadline->toIso8601String(),
+                'flagged_component_ids' => $revision->flagged_component_ids ?? [],
+                'revision_round' => $decisions->where('decision', 'revision')->count(),
+                'approvals' => $this->mapApprovals($decisions),
+                'flow_steps' => $steps,
+            ];
+        }
+
         $approvedOrders = $decisions->where('decision', 'approved')->pluck('step_order')->sort()->values();
         $completedSteps = $approvedOrders->count();
         $currentStep = $completedSteps + 1;
@@ -572,6 +608,7 @@ class ApprovalController extends Controller
 
         return [
             'approval_status' => 'pending',
+            'revision_round' => $decisions->where('decision', 'revision')->count(),
             'approval_id' => null,
             'approval_notes' => null,
             'approved_by' => null,
@@ -586,151 +623,6 @@ class ApprovalController extends Controller
         ];
     }
 
-    private function computeComponentStats(MaintenanceRecord $record)
-    {
-        $allComponents = $record->machine?->components ?? collect();
-        $totalComponents = $allComponents->count();
-
-        // Get all unique component IDs that were reported in this record
-        $reportedComponentIds = $record->actions->pluck('machine_component_id')->unique();
-
-        // Group components by difficulty: ringan vs everything else (sedang, berat, null, empty)
-        $ringanComponents = $allComponents->filter(fn ($comp) => ($comp->difficulty ?? null) === 'ringan');
-        $beratComponents = $allComponents->filter(fn ($comp) => ($comp->difficulty ?? null) !== 'ringan');
-
-        $makeStat = function ($key, $displayName, $components) use ($reportedComponentIds) {
-            $ids = $components->pluck('id');
-            $reported = $reportedComponentIds->intersect($ids)->count();
-
-            return [
-                'role'         => $key,
-                'display_name' => $displayName,
-                'reported'     => $reported,
-                'total'        => $components->count(),
-            ];
-        };
-
-        $roleStats = collect([
-            $makeStat('berat', 'Berat', $beratComponents),
-            $makeStat('ringan', 'Ringan', $ringanComponents),
-        ])->filter(fn ($s) => $s['total'] > 0)->values();
-
-        return [
-            'total_components' => $totalComponents,
-            'roles'            => $roleStats,
-        ];
-    }
-
-    private function computeMonthlyProgress(MaintenanceRecord $record)
-    {
-        $machine = $record->machine;
-        $schedule = $record->schedule;
-        if (!$machine || !$schedule || $record->is_unscheduled || !$record->scheduled_period_date) {
-            return null;
-        }
-
-        $allComponents = $machine->components ?? collect();
-        if ($allComponents->isEmpty()) {
-            return null;
-        }
-
-        $intervalDays = (int) $schedule->interval_days;
-        if ($intervalDays <= 0) {
-            return null;
-        }
-
-        // Anchor to the report's scheduled period so Week 1 / Week 2 both match.
-        $baseDate = Carbon::parse($record->scheduled_period_date)->startOfDay();
-        $monthStart = $baseDate->copy()->startOfMonth();
-        $monthEnd = $baseDate->copy()->endOfMonth();
-        $monthStartTs = $monthStart->getTimestamp();
-        $monthEndTs = $monthEnd->getTimestamp();
-
-        $intervalMs = $intervalDays * 86400000;
-        $raw = $baseDate->getTimestamp();
-        $safety = 0;
-        while ($raw > $monthStartTs && $safety++ < 200) {
-            $raw -= $intervalMs;
-        }
-        if ($raw < $monthStartTs) {
-            $raw += $intervalMs;
-        }
-
-        $periodLimit = $intervalDays <= 14 ? 2 : 1;
-        $dueTimestamps = [];
-        $safety = 0;
-        while ($raw <= $monthEndTs && $safety++ < 200 && count($dueTimestamps) < $periodLimit) {
-            $dueTimestamps[] = $raw;
-            $raw += $intervalMs;
-        }
-
-        if (empty($dueTimestamps)) {
-            return null;
-        }
-
-        $periods = [];
-        foreach ($dueTimestamps as $idx => $dueTs) {
-            $due = Carbon::createFromTimestamp($dueTs)->startOfDay();
-            $prevDue = $idx === 0 ? $monthStart->copy()->subDay() : Carbon::createFromTimestamp($dueTimestamps[$idx - 1])->startOfDay();
-            $periods[] = [
-                'label' => count($dueTimestamps) > 1 ? 'Week ' . ($idx + 1) : 'Bulan Ini',
-                'due_date' => $due->toDateString(),
-                'start' => $prevDue->copy()->addDay(),
-                'end' => $due,
-            ];
-        }
-
-        $ringanIds = $allComponents->filter(fn ($c) => ($c->difficulty ?? null) === 'ringan')->pluck('id')->all();
-        $beratIds = $allComponents->filter(fn ($c) => ($c->difficulty ?? null) !== 'ringan')->pluck('id')->all();
-
-        $firstStart = $periods[0]['start'];
-        $lastEnd = $periods[count($periods) - 1]['end'];
-        $monthRecords = MaintenanceRecord::with(['actions', 'latestApproval'])
-            ->where('machine_id', $machine->id)
-            ->where('status', 'completed')
-            ->whereBetween('maintenance_date', [$firstStart->toDateString(), $lastEnd->toDateString()])
-            ->get();
-
-        $reportScheduleDate = $baseDate;
-        $result = [];
-        foreach ($periods as $period) {
-            $reportedIds = collect();
-            foreach ($monthRecords as $rec) {
-                if ($rec->latestApproval && $rec->latestApproval->decision === 'rejected') {
-                    continue;
-                }
-                $recDate = Carbon::parse($rec->maintenance_date)->startOfDay();
-                if ($recDate->lt($period['start']) || $recDate->gt($period['end'])) {
-                    continue;
-                }
-                foreach ($rec->actions as $action) {
-                    if ($action->machine_component_id) {
-                        $reportedIds->add($action->machine_component_id);
-                    }
-                }
-            }
-            $reported = $reportedIds->all();
-            $result[] = [
-                'label' => $period['label'],
-                'due_date' => $period['due_date'],
-                'is_report_period' => $reportScheduleDate->equalTo($period['end']),
-                'ringan' => [
-                    'reported' => count(array_intersect($reported, $ringanIds)),
-                    'total' => count($ringanIds),
-                ],
-                'berat' => [
-                    'reported' => count(array_intersect($reported, $beratIds)),
-                    'total' => count($beratIds),
-                ],
-            ];
-        }
-
-        return [
-            'total_components' => $allComponents->count(),
-            'periods' => $result,
-        ];
-    }
-
     private function mapApprovals($decisions)
     {
         return $decisions->map(fn ($a) => [
@@ -738,6 +630,8 @@ class ApprovalController extends Controller
             'decision' => $a->decision,
             'notes' => $a->notes,
             'decided_at' => $a->decided_at,
+            'resolved_at' => $a->resolved_at,
+            'flagged_component_ids' => $a->flagged_component_ids ?? [],
             'approver' => $a->approver?->full_name,
         ])->values();
     }

@@ -89,7 +89,7 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted } from 'vue';
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue';
 import { router } from '@inertiajs/vue3';
 import axios from 'axios';
 import { useAuth } from '../composables/useAuth.js';
@@ -102,6 +102,10 @@ import SegmentTabs from '../components/SegmentTabs.vue';
 import { ClipboardList, Cog } from 'lucide-vue-next';
 import { getCurrentPeriod } from '../composables/useSchedulePeriods.js';
 import { filters, dateRange, inWeek } from '../lib/insightFilters.js';
+import { saveState, takeState } from '../lib/backRestore.js';
+
+// Data terakhir disimpan di memori supaya saat kembali dari halaman mesin, daftar langsung tampil (lalu disegarkan).
+let dataCache = null;
 
 const props = defineProps({
   machines:      { type: Array, default: null },
@@ -112,30 +116,34 @@ const props = defineProps({
 
 const { user, hasBothCities, can } = useAuth();
 
-const machines      = ref(props.machines || props.initialMachines || []);
-const notifications = ref(props.notifications || props.initialNotifications || []);
-const loading       = ref(!props.machines && !props.initialMachines);
+// Keadaan layar dipulihkan hanya saat pengguna kembali dari halaman lain (tombol Kembali).
+const restored = takeState('dashboard');
+const cached = dataCache && user.value?.id && dataCache.userId === user.value.id ? dataCache : null;
+
+const machines      = ref(props.machines || props.initialMachines || cached?.machines || []);
+const notifications = ref(props.notifications || props.initialNotifications || cached?.notifications || []);
+const loading       = ref(!machines.value.length);
 // Tab Laporan (kotak angka & detail mesin) umum untuk semua role.
-const dashboardTab  = ref('reports');
+const dashboardTab  = ref(restored?.tab ?? 'reports');
 const panelId = 'dashboard-view';
 const tabs = [
   { key: 'reports', label: 'Laporan', icon: ClipboardList },
   { key: 'machines', label: 'Status Mesin', icon: Cog },
 ];
 const loadError = ref(false);
-const machineSearch = ref('');
-const machineSort   = ref('name');
+const machineSearch = ref(restored?.search ?? '');
+const machineSort   = ref(restored?.sort ?? 'name');
 // Kota & bulan memakai filter bersama (sama dengan seksi di bawahnya). 'both' = semua kota.
 const machineKota = computed({
   get: () => (filters.kota === 'both' ? '' : filters.kota),
   set: (v) => { filters.kota = v || 'both'; },
 });
-const locationSearch = ref('');
-const selectedLocation = ref('');
-const currentPage   = ref(1);
-const perPage       = ref(12);
-const alertDaysBefore = ref(7);
-const daysBeforeSetting = ref(2);
+const locationSearch = ref(restored?.locationSearch ?? '');
+const selectedLocation = ref(restored?.selectedLocation ?? '');
+const currentPage   = ref(restored?.page ?? 1);
+const perPage       = ref(restored?.perPage ?? 12);
+const alertDaysBefore = ref(cached?.alertDaysBefore ?? 7);
+const daysBeforeSetting = ref(cached?.daysBeforeSetting ?? 2);
 // YYYY-MM dari filter bersama; bulan ini = data sudah dimuat bersama halaman
 const selectedMonth = computed({
   get: () => filters.month,
@@ -148,7 +156,7 @@ const currentMonthKey = monthKey(nowDate);
 
 const loadData = async () => {
   loadError.value = false;
-  loading.value = true;
+  if (!machines.value.length) loading.value = true; // bila sudah ada data (cache), segarkan tanpa menampilkan kerangka
   try {
     const [machinesRes, notifRes, settingsRes] = await Promise.all([
       axios.get('/api/machines'),
@@ -159,6 +167,13 @@ const loadData = async () => {
     notifications.value = notifRes.data;
     alertDaysBefore.value = settingsRes.data.alert_days_before ?? 7;
     daysBeforeSetting.value = settingsRes.data.days_before ?? 2;
+    dataCache = {
+      userId: user.value?.id ?? null,
+      machines: machines.value,
+      notifications: notifications.value,
+      alertDaysBefore: alertDaysBefore.value,
+      daysBeforeSetting: daysBeforeSetting.value,
+    };
   } catch (e) {
     console.error('Failed to load dashboard data:', e);
     loadError.value = true;
@@ -190,6 +205,18 @@ const loadMonthRecords = async (key) => {
 };
 
 watch(selectedMonth, loadMonthRecords);
+
+onBeforeUnmount(() => {
+  saveState('dashboard', {
+    tab: dashboardTab.value,
+    search: machineSearch.value,
+    sort: machineSort.value,
+    locationSearch: locationSearch.value,
+    selectedLocation: selectedLocation.value,
+    page: currentPage.value,
+    perPage: perPage.value,
+  });
+});
 
 onMounted(() => {
   if (!props.machines && !props.initialMachines) {
@@ -306,9 +333,8 @@ const maintenanceAlerts = computed(() => {
     }
     const uncheckedCount  = totalComponents - checkedCount;
     const isFullyChecked  = totalComponents > 0 && checkedCount === totalComponents;
-    const isPartiallyChecked = checkedCount > 0 && checkedCount < totalComponents;
 
-    return { ...notif, next_due_date: dueDate, machine, totalComponents, checkedCount, uncheckedCount, isFullyChecked, isPartiallyChecked, daysUntil, daysBeforeSetting: daysBeforeSetting.value };
+    return { ...notif, next_due_date: dueDate, machine, totalComponents, checkedCount, uncheckedCount, isFullyChecked, daysUntil, daysBeforeSetting: daysBeforeSetting.value };
   }).filter(Boolean)
     .sort((a, b) => a.daysUntil - b.daysUntil)
     .filter((item, index, self) => self.findIndex(i => i.machine_id === item.machine_id) === index);

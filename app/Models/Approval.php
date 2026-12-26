@@ -17,10 +17,14 @@ class Approval extends Model
         'decision',
         'notes',
         'decided_at',
+        'resolved_at',
+        'flagged_component_ids',
     ];
 
     protected $casts = [
         'decided_at' => 'datetime',
+        'resolved_at' => 'datetime',
+        'flagged_component_ids' => 'array',
     ];
 
     public function record()

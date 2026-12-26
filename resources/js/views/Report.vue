@@ -14,6 +14,8 @@
       :loading="machinesLoading"
       :selected="selectedMachineId"
       :machine="machine"
+      :days-before="maintenanceWindow.days_before"
+      :days-after="maintenanceWindow.days_after"
       @select="pickMachine"
       @clear="clearMachine"
     />
@@ -47,65 +49,105 @@
         @request-unlock="showUnlockModal = true"
       />
 
-      <!-- Status pengajuan buka kunci -->
-      <div v-if="machine?.unlock_status === 'pending' && machine?.last_unlock_request_at" class="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900" role="status">
+      <!-- Status pengajuan buka kunci untuk jadwal yang dipilih -->
+      <div v-if="selectedPeriod?.unlock?.status === 'pending'" class="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-amber-900" role="status">
         <Clock class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
         <p class="text-sm">
           <span class="font-semibold">Pengajuan buka kunci menunggu persetujuan.</span>
-          Diajukan {{ formatDateTime(machine.last_unlock_request_at) }}<template v-if="machine.unlock_requester"> oleh {{ machine.unlock_requester.full_name }}</template>.
-          <template v-if="machine.unlock_reason">Alasan: {{ machine.unlock_reason }}</template>
+          Diajukan {{ formatDateTime(selectedPeriod.unlock.requested_at) }}<template v-if="selectedPeriod.unlock.requester_name"> oleh {{ selectedPeriod.unlock.requester_name }}</template>.
+          Kedaluwarsa otomatis di akhir bulan jadwal bila belum diputuskan.
+          <template v-if="selectedPeriod.unlock.reason">Alasan: {{ selectedPeriod.unlock.reason }}</template>
         </p>
       </div>
 
-      <div v-if="machine?.unlock_status === 'approved' && (machine?.unlock_approved_at || machine?.unlock_expires_at)" class="flex items-start gap-2 rounded-md border border-emerald-300 bg-emerald-50 p-3 text-emerald-900" role="status">
+      <div v-if="selectedPeriod?.unlock?.status === 'approved'" class="flex items-start gap-2 rounded-md border border-orange-300 bg-orange-50 p-3 text-orange-900" role="status">
         <Unlock class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
         <p class="text-sm">
-          <span class="font-semibold">Buka kunci disetujui.</span>
-          <template v-if="machine.unlock_approved_at">{{ formatDateTime(machine.unlock_approved_at) }}<template v-if="machine.unlock_approver"> oleh {{ machine.unlock_approver.full_name }}</template>. </template>
-          <template v-if="machine.unlock_approval_notes">Catatan: {{ machine.unlock_approval_notes }}. </template>
-          Terbuka hingga akhir bulan ini, laporan dihitung terlambat.
+          <span class="font-semibold">Jadwal ini dibuka manual.</span>
+          <template v-if="selectedPeriod.unlock.approved_at">{{ formatDateTime(selectedPeriod.unlock.approved_at) }}<template v-if="selectedPeriod.unlock.approver_name"> oleh {{ selectedPeriod.unlock.approver_name }}</template>. </template>
+          <template v-if="selectedPeriod.unlock.approval_notes">Catatan: {{ selectedPeriod.unlock.approval_notes }}. </template>
+          Terbuka sampai akhir bulan jadwal, laporan dihitung terlambat.
+        </p>
+      </div>
+
+      <!-- Revisi: jadwal ini diminta revisi oleh approver -->
+      <div v-if="revisionOffer && !revision" class="flex flex-col gap-2 rounded-md border border-blue-600 bg-blue-50 p-3 text-blue-900 sm:flex-row sm:items-center sm:justify-between" role="status">
+        <div class="flex items-start gap-2">
+          <RotateCcw class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+          <p class="text-sm">
+            <span class="font-semibold">Laporan jadwal ini diminta direvisi.</span>
+            Buka mode revisi untuk melihat catatan approver dan memperbaiki isian. Batas revisi akhir bulan jadwal.
+          </p>
+        </div>
+        <button type="button" class="btn btn-primary shrink-0 px-4" :disabled="revisionLoading" @click="startRevision(revisionOffer.recordId)">
+          <Loader2 v-if="revisionLoading" class="animate-spin" aria-hidden="true" />
+          Mulai revisi
+        </button>
+      </div>
+
+      <div v-if="revision" class="space-y-2 rounded-md border border-blue-600 bg-blue-50 p-3 text-blue-900" role="status">
+        <div class="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <p class="flex items-start gap-2 text-sm">
+            <RotateCcw class="mt-0.5 size-5 shrink-0" aria-hidden="true" />
+            <span>
+              <span class="font-semibold">Mode revisi{{ revision.round > 1 ? `, putaran ${revision.round}` : '' }}.</span>
+              Semua komponen bisa diubah. Tahap approval yang sudah menyetujui tetap berlaku.
+              <span class="font-semibold">Batas revisi {{ formatDateTime(revision.deadline) }}.</span>
+            </span>
+          </p>
+          <button type="button" class="btn btn-secondary shrink-0 px-3" @click="cancelRevision">Batalkan revisi</button>
+        </div>
+        <p class="rounded-md border border-blue-300 bg-white px-3 py-2 text-sm text-slate-900">
+          <span class="font-semibold">Catatan approver{{ revision.approver ? ` (${revision.approver})` : '' }}:</span>
+          {{ revision.notes || 'Tidak ada catatan.' }}
         </p>
       </div>
 
       <ReportProgressPanel
-        :progress-summaries="progressSummaries"
-        :difficulty-filter="difficultyFilter"
-        :show-only-pending="showOnlyPending"
-        :pending-summary="pendingSummary"
-        :is-unscheduled="isUnscheduled"
-        @update:difficulty-filter="v => difficultyFilter = v"
-        @toggle:show-only-pending="showOnlyPending = !showOnlyPending"
+        v-model:status-filter="statusFilter"
+        :total="componentsList.length"
+        :done="doneCount"
+        :flagged-count="revision ? revision.flaggedIds.length : 0"
+        :show-requirement="canFill && !isUnscheduled"
+        :panel-id="componentsPanelId"
       />
 
       <ReportComponentTable
         v-model:search="componentSearch"
         :components="filteredComponentsList"
-        :difficulty-filter="difficultyFilter"
+        :status-filter="statusFilter"
+        :panel-id="componentsPanelId"
+        :flagged-ids="revision ? revision.flaggedIds : []"
         :presets="presets"
         :set-indicator="setIndicator"
         :apply-preset="applyPreset"
         :is-comp-done="isCompDone"
         :cond-class="condClass"
-        :get-difficulty-badge-class="getDifficultyBadgeClass"
         :stock-list="stockList"
       />
     </template>
 
     <!-- Bar simpan: melayang di bawah, ruang cadangan pb-24 di atas agar komponen terakhir tidak tertutup -->
     <div
-      v-if="machine && (!selectedPeriod?.isLocked || isUnscheduled)"
+      v-if="canFill"
       class="fixed inset-x-3 bottom-3 z-40 mx-auto flex max-w-xl items-center justify-between gap-3 rounded-lg border border-slate-300 bg-white p-2.5 shadow-lg"
       role="region"
       aria-label="Simpan laporan"
     >
-      <p class="pl-1 text-sm text-slate-900" aria-live="polite">
-        <span class="font-bold">{{ readyCount }}</span> komponen siap dikirim
-      </p>
-      <button type="button" class="btn btn-success shrink-0 px-4" :disabled="submitting || !hasCheckedComponents" @click="triggerSaveReport">
-        <Loader2 v-if="submitting" class="animate-spin" aria-hidden="true" />
-        <Check v-else aria-hidden="true" />
-        Simpan laporan
-      </button>
+      <div class="min-w-0 pl-1">
+        <p class="text-sm text-slate-900" aria-live="polite">
+          <span class="font-bold">{{ doneCount }}</span> dari {{ componentsList.length }} komponen terisi
+        </p>
+        <p v-if="draftSavedAt" class="text-xs text-slate-700">Isian tersimpan di perangkat ini, {{ draftSavedAt }}</p>
+      </div>
+      <div class="flex shrink-0 items-center gap-2">
+        <button v-if="draftSavedAt" type="button" class="btn btn-ghost px-3" @click="clearDraftAndReset">Kosongkan</button>
+        <button type="button" class="btn btn-success px-4" :disabled="submitting" @click="triggerSaveReport">
+          <Loader2 v-if="submitting" class="animate-spin" aria-hidden="true" />
+          <Check v-else aria-hidden="true" />
+          {{ revision ? 'Kirim revisi' : 'Kirim laporan' }}
+        </button>
+      </div>
     </div>
 
     <ReportSaveModal
@@ -114,10 +156,9 @@
       :schedule-label="reportScheduleLabel"
       :schedule-status="reportScheduleStatus"
       :schedule-class="reportScheduleClass"
-      :light-reported-count="lightReportedCount"
-      :light-component-count="lightComponentCount"
-      :heavy-reported-count="heavyReportedCount"
-      :heavy-component-count="heavyComponentCount"
+      :reported-count="doneCount"
+      :component-count="componentsList.length"
+      :is-revision="!!revision"
       v-model:start-time="startTime"
       v-model:end-time="endTime"
       :duration="calculatedDuration"
@@ -137,19 +178,20 @@
       :show="showUnlockModal"
       :machine="machine"
       :requested-period="selectedPeriod ? `${selectedPeriod.label} (${selectedPeriod.dateStr})` : null"
+      :period-date="selectedPeriod ? dateKey(selectedPeriod.dueDate) : ''"
       @close="showUnlockModal = false"
-      @submitted="m => { machine = m; showUnlockModal = false; }"
+      @submitted="m => { machine = { ...machine, ...m }; showUnlockModal = false; }"
     />
   </div>
 </template>
 
 <script setup>
-import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
+import { ref, computed, watch, onMounted, onUnmounted, nextTick } from 'vue';
 import axios from 'axios';
 import { router } from '@inertiajs/vue3';
 import { showAlert, showConfirm } from '../composables/useAlert.js';
 import { useAuth } from '../composables/useAuth.js';
-import { Info, Clock, Unlock, Loader2, Check } from 'lucide-vue-next';
+import { Info, Clock, Unlock, Loader2, Check, RotateCcw } from 'lucide-vue-next';
 import PageHeader from '../components/PageHeader.vue';
 import ReportMachineSelector from '../components/ReportMachineSelector.vue';
 import ReportSchedulePanel from '../components/ReportSchedulePanel.vue';
@@ -160,7 +202,7 @@ import ReportAccessDeniedModal from '../components/ReportAccessDeniedModal.vue';
 import MachineUnlockRequestModal from '../components/MachineUnlockRequestModal.vue';
 import { getMonthlyPeriods } from '../composables/useSchedulePeriods.js';
 
-const { user, isAdmin, isTechnician } = useAuth();
+const { user, isAdmin } = useAuth();
 
 // ── Machines list / combobox ───────────────────────────────────────────────
 const machinesList = ref([]);
@@ -168,8 +210,7 @@ const machinesLoading = ref(true);
 const selectedMachineId = ref('');
 const machineSearch = ref('');
 
-const pickMachine = async (m) => {
-  if (m.id !== selectedMachineId.value && !(await confirmAbandonReport())) return;
+const pickMachine = (m) => {
   selectedMachineId.value = m.id;
   machineSearch.value = m.name;
   loadMachineData(m.id);
@@ -251,36 +292,12 @@ const endTime = ref('');
 const generalNotes = ref('');
 const showSaveModal = ref(false);
 const showUnlockModal = ref(false);
-const skipLeaveGuard = ref(false);
-let unregisterBeforeListener = null;
-
 const presets = [
   { val: 100, label: 'OK' },
   { val: 80, label: 'Minor' },
   { val: 50, label: 'Medium' },
   { val: 0, label: 'Broken' }
 ];
-
-// ── Duration (computed, read-only) ─────────────────────────────────────────
-const hasUnsubmittedProgress = computed(() =>
-  componentsList.value.some(comp => !comp.isLocked && comp.inProgress) ||
-  Boolean(startTime.value || endTime.value || generalNotes.value || showSaveModal.value)
-);
-
-const confirmAbandonReport = async () => {
-  if (!hasUnsubmittedProgress.value) return true;
-  return showConfirm(
-    'Laporan Belum Dikirim',
-    'Progress laporan belum dikirim. Jika ditinggalkan, laporan harus diisi ulang dari awal.',
-    { confirmText: 'Tinggalkan', cancelText: 'Lanjutkan Mengisi' }
-  );
-};
-
-const handleBeforeUnload = (event) => {
-  if (!hasUnsubmittedProgress.value || submitting.value) return;
-  event.preventDefault();
-  event.returnValue = '';
-};
 
 const calculatedDuration = computed(() => {
   if (!startTime.value || !endTime.value) return 0;
@@ -316,15 +333,6 @@ const condClass = (pct) => {
   return 'text-emerald-800';
 };
 
-const getDifficultyBadgeClass = (difficulty) => {
-  switch (difficulty) {
-    case 'ringan': return 'bg-emerald-100 text-emerald-700';
-    case 'sedang': return 'bg-amber-100 text-amber-700';
-    case 'berat': return 'bg-red-100 text-red-700';
-    default: return 'bg-slate-100 text-slate-600';
-  }
-};
-
 // ── Schedule Periods ───────────────────────────────────────────────────────
 // Canonical due dates come from getMonthlyPeriods (backend-generated occurrences);
 // this only layers progress/lock/label display fields on top.
@@ -345,6 +353,22 @@ const schedulePeriods = computed(() => {
     else if (diffDays === 0) { statusLabel = 'Hari ini'; statusClass = 'bg-emerald-50 text-emerald-600'; }
     else { statusLabel = `Terlambat ${Math.abs(diffDays)} hari`; statusClass = 'bg-red-50 text-red-600'; }
     const periodDate = dateKey(due);
+    const unlock = (machine.value?.unlock_periods ?? []).find(u => u.period_date === periodDate) ?? null;
+    // Laporan jadwal ini yang sedang diminta revisi (belum dikerjakan pelapor)
+    const revisionRecord = (machine.value?.records ?? []).find(record =>
+      record.status === 'completed' &&
+      !record.is_unscheduled &&
+      record.latest_approval?.decision === 'revision' &&
+      !record.latest_approval?.resolved_at &&
+      String(record.schedule_id) === String(rawPeriod.scheduleId) &&
+      String(record.scheduled_period_date).slice(0, 10) === periodDate
+    );
+    const revision = revisionRecord ? {
+      recordId: revisionRecord.id,
+      mine: String(revisionRecord.technician_id) === String(user.value?.id),
+      // Batas revisi: akhir bulan jadwal (waktu setempat, sama dengan WIB bagi pengguna).
+      expired: new Date() >= new Date(due.getFullYear(), due.getMonth() + 1, 1),
+    } : null;
     const completedComponentIds = new Set(
       (machine.value?.records ?? [])
         .filter(record =>
@@ -364,25 +388,15 @@ const schedulePeriods = computed(() => {
     // A period is LOCKED if:
     // 1. NOT within the admin-configured window (H-x to H+y)
     // 2. AND progress is 0% OR 100% (not currently being worked on)
-    // 3. AND Machine unlock_status is not 'approved'
+    // 3. AND jadwal ini belum dibuka manual
+    // Jadwal yang sudah punya laporan tidak ikut terkunci, isiannya tampil read-only.
     let isLocked = false;
     {
       const isWindowOpen = diffDays >= -maintenanceWindow.value.days_after && diffDays <= maintenanceWindow.value.days_before;
-      const isPartiallyDone = progressPct > 0 && progressPct < 100;
-      const isManuallyUnlocked = machine.value?.unlock_status === 'approved' &&
-                                (() => {
-                                  // Check unlock_approved_at month first, fallback to unlock_expires_at
-                                  const approvedAt = machine.value?.unlock_approved_at;
-                                  if (approvedAt) {
-                                    const d = new Date(approvedAt);
-                                    return d.getFullYear() === today.getFullYear() && d.getMonth() === today.getMonth();
-                                  }
-                                  // Fallback: check if unlock_expires_at is still in the future
-                                  const expiresAt = machine.value?.unlock_expires_at;
-                                  return expiresAt && new Date(expiresAt) > new Date();
-                                })();
-      
-      if (!isWindowOpen && !isPartiallyDone && !isManuallyUnlocked) {
+      // Buka kunci manual berlaku per jadwal (bukan per mesin) dan habis di akhir bulan jadwal.
+      const isManuallyUnlocked = unlock?.status === 'approved';
+
+      if (!isWindowOpen && progressCount === 0 && !isManuallyUnlocked) {
         isLocked = true;
       }
     }
@@ -399,6 +413,8 @@ const schedulePeriods = computed(() => {
       componentCount,
       progressCount,
       progressPct,
+      unlock,
+      revision,
       isLocked
     };
   });
@@ -414,28 +430,30 @@ const discardReportDraft = () => {
 const selectPeriod = async (period) => {
   const isCurrentPeriod = !isUnscheduled.value && selectedPeriod.value?.scheduleId === period.scheduleId && dateKey(selectedPeriod.value.dueDate) === dateKey(period.dueDate);
   if (isCurrentPeriod) return;
-  if (!(await confirmAbandonReport())) return;
+  revision.value = null;
   discardReportDraft();
   selectedPeriod.value = period;
   isUnscheduled.value = false;
   componentSearch.value = '';
-  showOnlyPending.value = false;
+  statusFilter.value = 'all';
   // Maintenance date always reflects the actual date the report is being made (today),
   // not the schedule's due date , otherwise lateness can never be detected on the backend.
   maintenanceDate.value = dateKey(new Date());
   applyPeriodProgress(period);
+  restoreDraft();
 };
 
 const selectUnscheduled = async () => {
   if (isUnscheduled.value) return;
-  if (!(await confirmAbandonReport())) return;
+  revision.value = null;
   discardReportDraft();
   isUnscheduled.value = true;
   selectedPeriod.value = null;
   componentSearch.value = '';
-  showOnlyPending.value = false;
+  statusFilter.value = 'all';
   maintenanceDate.value = dateKey(new Date());
   resetComponentProgress();
+  restoreDraft();
 };
 
 // ── Components Init ────────────────────────────────────────────────────────
@@ -474,7 +492,7 @@ const initializeComponents = () => {
   endTime.value = '';
 
   componentSearch.value = '';
-  showOnlyPending.value = false;
+  statusFilter.value = 'all';
   if (schedulePeriods.value.length > 0) {
     const urgent = schedulePeriods.value.find(p => p.diffDays <= 0) ?? schedulePeriods.value[0];
     selectPeriod(urgent);
@@ -522,7 +540,10 @@ const applyPeriodProgress = (period) => {
 
       component.inProgress = true;
       component.isLocked = true;
-      component.lockStatus = record.latest_approval?.decision === 'approved' ? 'Disetujui' : 'Menunggu approval';
+      const decision = record.latest_approval?.decision;
+      component.lockStatus = decision === 'approved' ? 'Disetujui'
+        : (decision === 'revision' && !record.latest_approval?.resolved_at) ? 'Perlu revisi'
+        : 'Menunggu approval';
       component.conditionPct = action.condition_after_pct ?? component.conditionPct;
       component.description = action.description ?? component.description;
       component.is_component_replacement = action.action_type === 'replace';
@@ -551,6 +572,7 @@ const loadMachineData = async (id) => {
   loading.value = true;
   loadError.value = null;
   machine.value = null;
+  revision.value = null;
   componentsList.value = [];
   try {
     const res = await axios.get(`/api/machines/${id}`);
@@ -585,6 +607,7 @@ const setIndicator = (comp, indId, value) => {
 const applyPreset = (comp, value) => {
   comp.conditionPct = value;
   comp.inProgress = true;
+  comp.hasError = false;
 };
 
 // ── isCompDone: komponen dianggap selesai jika semua indikator terisi (atau manual diisi) ──
@@ -593,61 +616,29 @@ const isCompDone = (comp) => {
   return comp.indicators.every(ind => comp.indicatorValues[ind.id] !== null);
 };
 
-// ── Difficulty filter ──────────────────────────────────────────────────────
-const difficultyFilter = ref(isTechnician.value ? 'berat' : 'ringan');
-const showOnlyPending = ref(false);
+// ── Filter komponen ────────────────────────────────────────────────────────
+const statusFilter = ref('all'); // all | todo | done | flagged
 const componentSearch = ref('');
+const componentsPanelId = 'report-components';
 
 const filteredComponentsList = computed(() => {
   let components = componentsList.value;
-  if (difficultyFilter.value === 'ringan') components = components.filter(c => c.difficulty === 'ringan');
-  if (difficultyFilter.value === 'berat') components = components.filter(c => c.difficulty !== 'ringan');
+  if (statusFilter.value === 'todo') components = components.filter(c => !isCompDone(c));
+  if (statusFilter.value === 'done') components = components.filter(c => isCompDone(c));
+  if (statusFilter.value === 'flagged') components = components.filter(c => revision.value?.flaggedIds.includes(String(c.id)));
   const q = componentSearch.value.trim().toLowerCase();
   if (q) {
     components = components.filter(c =>
       (c.name ?? '').toLowerCase().includes(q) ||
       (c.category ?? '').toLowerCase().includes(q) ||
-      (c.difficulty ?? '').toLowerCase().includes(q) ||
       (c.specification ?? '').toLowerCase().includes(q)
     );
   }
-  return showOnlyPending.value && !isUnscheduled.value ? components.filter(c => !c.isLocked) : components;
+  return components;
 });
-
-const progressSummaries = computed(() => [
-  { key: 'semua', label: 'Semua', items: componentsList.value },
-  { key: 'ringan', label: 'Ringan', items: componentsList.value.filter(c => c.difficulty === 'ringan') },
-  { key: 'berat', label: 'Berat', items: componentsList.value.filter(c => c.difficulty !== 'ringan') },
-].map(summary => ({
-  key: summary.key,
-  label: summary.label,
-  total: summary.items.length,
-  done: summary.items.filter(isCompDone).length,
-  pending: summary.items.filter(c => !isCompDone(c) && !c.isLocked).length,
-  waiting: summary.items.filter(c => c.isLocked && c.lockStatus === 'Menunggu approval').length,
-  approved: summary.items.filter(c => c.isLocked && c.lockStatus === 'Disetujui').length,
-})));
-
-const pendingSummary = computed(() => {
-  const items = componentsList.value.filter(c => !c.isLocked);
-  return {
-    total: items.length,
-    pending: items.length,
-    locked: 0,
-  };
-});
-
-const filteredCheckedCount = computed(() => filteredComponentsList.value.filter(c => isCompDone(c)).length);
-const filteredPendingComponents = computed(() => filteredComponentsList.value.filter(c => !isCompDone(c)));
 
 // ── Global stats ───────────────────────────────────────────────────────────
 const doneCount = computed(() => componentsList.value.filter(c => isCompDone(c)).length);
-const readyCount = computed(() => componentsList.value.filter(c => isCompDone(c) && !c.isLocked).length);
-const hasCheckedComponents = computed(() => componentsList.value.some(c => isCompDone(c) && !c.isLocked));
-const lightComponentCount = computed(() => componentsList.value.filter(c => c.difficulty === 'ringan').length);
-const heavyComponentCount = computed(() => componentsList.value.filter(c => c.difficulty !== 'ringan').length);
-const lightReportedCount = computed(() => componentsList.value.filter(c => c.difficulty === 'ringan' && isCompDone(c)).length);
-const heavyReportedCount = computed(() => componentsList.value.filter(c => c.difficulty !== 'ringan' && isCompDone(c)).length);
 const reportScheduleLabel = computed(() => {
   if (isUnscheduled.value) return 'Di Luar Jadwal';
   if (!selectedPeriod.value) return '-';
@@ -670,28 +661,197 @@ const reportScheduleClass = computed(() => {
   return daysPastGrace > 0 ? 'text-red-800' : 'text-emerald-800';
 });
 
-const totalCompliance = computed(() => {
-  if (!componentsList.value.length) return 100;
-  const total = componentsList.value.reduce((sum, comp) => {
-    return sum + (isCompDone(comp) ? comp.conditionPct : comp.last_condition_pct);
-  }, 0);
-  return Math.round(total / componentsList.value.length);
+// ── Revisi ─────────────────────────────────────────────────────────────────
+// Diisi saat pelapor membuka mode revisi untuk laporan yang diminta approver.
+const revision = ref(null);
+const revisionLoading = ref(false);
+
+// Tawaran mode revisi: hanya untuk pembuat laporan, dan hanya sebelum batas akhir bulan.
+const revisionOffer = computed(() => {
+  const r = selectedPeriod.value?.revision;
+  return r && r.mine && !r.expired ? r : null;
 });
 
-const complianceColorClass = computed(() => {
-  const v = totalCompliance.value;
-  if (v < 50) return 'text-red-500';
-  if (v < 80) return 'text-amber-500';
-  return 'text-emerald-500';
+const prefillFromRecord = (record) => {
+  resetComponentProgress();
+  (record.actions ?? []).forEach(action => {
+    const component = componentsList.value.find(comp => String(comp.id) === String(action.machine_component_id));
+    if (!component) return;
+    component.inProgress = true;
+    component.conditionPct = action.condition_after_pct ?? component.conditionPct;
+    component.description = action.description ?? '';
+    component.showNote = !!action.description;
+    component.is_component_replacement = action.action_type === 'replace';
+    component.stock_id = action.stock_id ?? '';
+    component.stock_qty_used = action.stock_qty_used ?? 1;
+    (action.indicator_values ?? []).forEach(value => {
+      component.indicatorValues[value.component_indicator_id] = Boolean(value.value);
+    });
+  });
+  startTime.value = String(record.start_time ?? '').slice(0, 5);
+  endTime.value = String(record.end_time ?? '').slice(0, 5);
+  generalNotes.value = record.notes ?? '';
+};
+
+const startRevision = async (recordId) => {
+  const record = (machine.value?.records ?? []).find(r => String(r.id) === String(recordId));
+  if (!record) {
+    showAlert('error', 'Laporan tidak ditemukan', 'Muat ulang halaman lalu coba lagi.');
+    return;
+  }
+  revisionLoading.value = true;
+  try {
+    const { data } = await axios.get(`/api/approvals/${recordId}`);
+    if (data.approval_status !== 'revision') {
+      const expired = data.approval_status === 'revision_expired';
+      showAlert('warning', expired ? 'Batas revisi sudah lewat' : 'Revisi tidak tersedia', expired
+        ? 'Revisi hanya bisa dikerjakan sampai akhir bulan jadwal.'
+        : 'Laporan ini tidak sedang diminta revisi.');
+      return;
+    }
+    const period = schedulePeriods.value.find(p =>
+      String(p.scheduleId) === String(record.schedule_id) &&
+      dateKey(p.dueDate) === String(record.scheduled_period_date).slice(0, 10)
+    );
+    if (period) await selectPeriod(period);
+    revision.value = {
+      recordId,
+      deadline: data.revision_deadline,
+      notes: data.approval_notes,
+      approver: data.approved_by,
+      flaggedIds: (data.flagged_component_ids ?? []).map(String),
+      round: data.revision_round ?? 1,
+    };
+    statusFilter.value = 'all';
+    prefillFromRecord(record);
+    restoreDraft();
+  } catch (err) {
+    showAlert('error', 'Gagal membuka revisi', err.response?.data?.message || err.message);
+  } finally {
+    revisionLoading.value = false;
+  }
+};
+
+const cancelRevision = () => {
+  revision.value = null;
+  statusFilter.value = 'all';
+  if (selectedPeriod.value) {
+    applyPeriodProgress(selectedPeriod.value);
+    discardReportDraft();
+  }
+  draftSavedAt.value = '';
+};
+
+// Kapan bar kirim tampil: jadwal terbuka dan belum punya laporan, di luar jadwal, atau sedang revisi.
+const canFill = computed(() => {
+  if (!machine.value) return false;
+  if (revision.value || isUnscheduled.value) return true;
+  const p = selectedPeriod.value;
+  return !!p && !p.isLocked && p.progressCount === 0;
 });
 
-const complianceBarClass = computed(() => {
-  const v = totalCompliance.value;
-  if (v < 50) return 'bg-red-500';
-  if (v < 80) return 'bg-amber-500';
-  return 'bg-emerald-500';
-});
+// ── Draf otomatis ──────────────────────────────────────────────────────────
+// Isian disimpan di perangkat ini per akun, mesin, dan jadwal. Dihapus setelah laporan terkirim.
+const draftSavedAt = ref('');
 
+const draftKey = () => {
+  if (!machine.value || !user.value?.id) return null;
+  let scope = null;
+  if (revision.value) scope = `rev:${revision.value.recordId}`;
+  else if (isUnscheduled.value) scope = 'unscheduled';
+  else if (selectedPeriod.value) scope = `${selectedPeriod.value.scheduleId}:${dateKey(selectedPeriod.value.dueDate)}`;
+  return scope ? `tpm-report-draft:${user.value.id}:${machine.value.id}:${scope}` : null;
+};
+
+const saveDraft = () => {
+  const key = draftKey();
+  if (!key || !canFill.value) return;
+  try {
+    const comps = {};
+    componentsList.value.filter(c => !c.isLocked && c.inProgress).forEach(c => {
+      comps[c.id] = {
+        indicatorValues: c.indicatorValues,
+        conditionPct: c.conditionPct,
+        description: c.description,
+        showNote: c.showNote,
+        replace: c.is_component_replacement,
+        stockId: c.stock_id,
+        stockQty: c.stock_qty_used,
+      };
+    });
+    const hasContent = Object.keys(comps).length > 0 || startTime.value || endTime.value || generalNotes.value;
+    if (!hasContent) {
+      localStorage.removeItem(key);
+      draftSavedAt.value = '';
+      return;
+    }
+    localStorage.setItem(key, JSON.stringify({
+      savedAt: Date.now(), comps, startTime: startTime.value, endTime: endTime.value, notes: generalNotes.value,
+    }));
+    draftSavedAt.value = formatTime(new Date());
+  } catch (e) {
+    // Penyimpanan penuh atau diblokir: laporan tetap bisa dikirim, hanya tanpa draf.
+  }
+};
+
+const restoreDraft = () => {
+  draftSavedAt.value = '';
+  const key = draftKey();
+  if (!key || !canFill.value) return;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return;
+    const draft = JSON.parse(raw);
+    componentsList.value.forEach(c => {
+      const d = draft.comps?.[c.id];
+      if (!d || c.isLocked) return;
+      Object.keys(c.indicatorValues).forEach(k => {
+        if (d.indicatorValues && k in d.indicatorValues) c.indicatorValues[k] = d.indicatorValues[k];
+      });
+      c.conditionPct = d.conditionPct ?? c.conditionPct;
+      c.description = d.description ?? '';
+      c.showNote = !!d.showNote;
+      c.is_component_replacement = !!d.replace;
+      c.stock_id = d.stockId ?? '';
+      c.stock_qty_used = d.stockQty ?? 1;
+      c.inProgress = true;
+    });
+    startTime.value = draft.startTime ?? '';
+    endTime.value = draft.endTime ?? '';
+    generalNotes.value = draft.notes ?? '';
+    draftSavedAt.value = formatTime(new Date(draft.savedAt));
+  } catch (e) {
+    localStorage.removeItem(key);
+  }
+};
+
+const clearDraft = () => {
+  const key = draftKey();
+  if (key) localStorage.removeItem(key);
+  draftSavedAt.value = '';
+};
+
+const clearDraftAndReset = async () => {
+  const ok = await showConfirm('Kosongkan isian?', 'Semua isian yang belum dikirim akan dihapus dari perangkat ini.', { confirmText: 'Kosongkan', cancelText: 'Batal' });
+  if (!ok) return;
+  clearDraft();
+  if (revision.value) {
+    const record = (machine.value?.records ?? []).find(r => String(r.id) === String(revision.value.recordId));
+    if (record) prefillFromRecord(record);
+  } else {
+    resetComponentProgress();
+    discardReportDraft();
+    if (selectedPeriod.value) applyPeriodProgress(selectedPeriod.value);
+  }
+};
+
+let draftTimer = null;
+watch([componentsList, startTime, endTime, generalNotes], () => {
+  clearTimeout(draftTimer);
+  draftTimer = setTimeout(saveDraft, 500);
+}, { deep: true });
+
+// ── Save / Submit ──────────────────────────────────────────────────────────
 const scrollToComponent = (compId) => {
   nextTick(() => {
     const el = document.getElementById(`comp-${compId}`);
@@ -699,58 +859,59 @@ const scrollToComponent = (compId) => {
   });
 };
 
-// ── Save / Submit ──────────────────────────────────────────────────────────
 const triggerSaveReport = () => {
-  if (!hasCheckedComponents.value) {
-    showAlert('warning', 'Perhatian', 'Isi minimal satu komponen sebelum menyimpan.');
-    return;
-  }
-
-  // Validate: only components that have been partially touched must be fully complete
-  let hasValidationError = false;
+  const open = componentsList.value.filter(c => !c.isLocked);
+  const mustBeComplete = !isUnscheduled.value;
+  const missing = [];
   let firstErrorId = null;
-  for (const comp of componentsList.value) {
-    if (comp.isLocked || comp.indicators.length === 0) continue;
-    const anyFilled = comp.indicators.some(ind => comp.indicatorValues[ind.id] !== null);
-    if (!anyFilled) {
-      comp.hasError = false;
-      continue;
+
+  if (mustBeComplete) {
+    // Laporan terjadwal dan revisi: setiap komponen wajib terisi (OK atau Tidak OK).
+    for (const comp of open) {
+      const done = isCompDone(comp);
+      comp.hasError = !done;
+      if (!done) {
+        missing.push(comp.name);
+        firstErrorId ??= comp.id;
+      }
     }
-    const allFilled = comp.indicators.every(ind => comp.indicatorValues[ind.id] !== null);
-    comp.hasError = !allFilled;
-    if (!allFilled) {
-      hasValidationError = true;
-      if (!firstErrorId) firstErrorId = comp.id;
+  } else {
+    // Di luar jadwal: boleh sebagian, tetapi komponen yang sudah mulai diisi harus lengkap.
+    if (!open.some(c => isCompDone(c))) {
+      showAlert('warning', 'Belum ada yang diisi', 'Isi minimal satu komponen sebelum mengirim.');
+      return;
+    }
+    for (const comp of open) {
+      if (comp.indicators.length === 0) continue;
+      const anyFilled = comp.indicators.some(ind => comp.indicatorValues[ind.id] !== null);
+      comp.hasError = anyFilled && !isCompDone(comp);
+      if (comp.hasError) {
+        missing.push(comp.name);
+        firstErrorId ??= comp.id;
+      }
     }
   }
 
-  if (hasValidationError) {
-    if (firstErrorId) scrollToComponent(firstErrorId);
-    showAlert('warning', 'Ada Indikator Belum Diisi', 'Komponen yang sudah mulai diisi harus dilengkapi semua indikatornya.');
+  if (missing.length) {
+    statusFilter.value = 'all';
+    componentSearch.value = '';
+    scrollToComponent(firstErrorId);
+    const names = missing.slice(0, 3).join(', ');
+    const more = missing.length > 3 ? ` dan ${missing.length - 3} lainnya` : '';
+    showAlert('warning', 'Masih ada komponen yang belum diisi', `${missing.length} komponen belum lengkap: ${names}${more}. Setiap indikator harus diisi OK atau Tidak OK.`);
     return;
   }
 
-  // Validate: components marked for replacement must have stock selected
-  let hasStockError = false;
+  // Komponen yang ditandai "Ganti" wajib punya stok pengganti
   let firstStockErrorId = null;
-  for (const comp of componentsList.value) {
-    if (comp.isLocked) continue;
-    if (comp.is_component_replacement) {
-      if (!comp.stock_id || !comp.stock_qty_used || comp.stock_qty_used < 1) {
-        comp.hasStockError = true;
-        hasStockError = true;
-        if (!firstStockErrorId) firstStockErrorId = comp.id;
-      } else {
-        comp.hasStockError = false;
-      }
-    } else {
-      comp.hasStockError = false;
-    }
+  for (const comp of open) {
+    comp.hasStockError = comp.is_component_replacement && (!comp.stock_id || !comp.stock_qty_used || comp.stock_qty_used < 1);
+    if (comp.hasStockError) firstStockErrorId ??= comp.id;
   }
-
-  if (hasStockError) {
-    if (firstStockErrorId) scrollToComponent(firstStockErrorId);
-    showAlert('warning', 'Stok Pengganti Belum Diisi', 'Komponen yang ditandai "Ganti" wajib memilih stok pengganti dan mengisi qty yang dipakai.');
+  if (firstStockErrorId) {
+    statusFilter.value = 'all';
+    scrollToComponent(firstStockErrorId);
+    showAlert('warning', 'Stok pengganti belum diisi', 'Komponen yang ditandai "Ganti" wajib memilih stok pengganti dan mengisi jumlah yang dipakai.');
     return;
   }
 
@@ -758,20 +919,20 @@ const triggerSaveReport = () => {
 };
 
 const submitReport = async () => {
-  const doneRows = componentsList.value.filter(c => isCompDone(c) && !c.isLocked);
-  if (!doneRows.length) return;
+  const rows = componentsList.value.filter(c => !c.isLocked && (isUnscheduled.value ? isCompDone(c) : true));
+  if (!rows.length) return;
   if (!startTime.value || !endTime.value) {
-    showAlert('warning', 'Jam Belum Lengkap', 'Isi jam mulai dan jam selesai sebelum mengirim laporan.');
+    showAlert('warning', 'Jam belum lengkap', 'Isi jam mulai dan jam selesai sebelum mengirim laporan.');
     return;
   }
   const isValidTime = (time) => /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
   if (!isValidTime(startTime.value) || !isValidTime(endTime.value)) {
-    showAlert('warning', 'Format Jam Tidak Valid', 'Gunakan format 24 jam HH:MM, misalnya 08:30 atau 17:45.');
+    showAlert('warning', 'Format jam tidak valid', 'Gunakan format 24 jam HH:MM, misalnya 08:30 atau 17:45.');
     return;
   }
   submitting.value = true;
   try {
-    const actions = doneRows.map(row => {
+    const actions = rows.map(row => {
       const action = {
         machine_component_id: row.id,
         action_type: row.is_component_replacement ? 'replace' : 'inspect',
@@ -792,31 +953,41 @@ const submitReport = async () => {
       return action;
     });
 
-    const scheduleId = selectedPeriod.value?.scheduleId ?? null;
-    const payload = {
-      machine_id: machineId.value,
-      schedule_id: scheduleId,
-      scheduled_period_date: selectedPeriod.value ? dateKey(selectedPeriod.value.dueDate) : null,
-      is_unscheduled: isUnscheduled.value || !scheduleId,
-      maintenance_date: maintenanceDate.value,
+    const timing = {
       start_time: startTime.value || null,
       end_time: endTime.value || null,
       duration_minutes: calculatedDuration.value,
-      status: 'completed',
       notes: generalNotes.value || null,
-      actions
+      actions,
     };
 
-    await axios.post('/api/records', payload);
-    const msg = user.value?.role === 'technician'
-      ? 'Laporan berhasil dibuat. Menunggu approval manager/admin.'
-      : `Laporan berhasil disimpan untuk ${doneRows.length} komponen.`;
-    await showAlert('success', 'Laporan Terkirim!', msg);
+    let msg;
+    if (revision.value) {
+      await axios.put(`/api/records/${revision.value.recordId}/revise`, timing);
+      msg = 'Revisi terkirim. Laporan kembali ke approver yang meminta revisi.';
+    } else {
+      const scheduleId = selectedPeriod.value?.scheduleId ?? null;
+      await axios.post('/api/records', {
+        machine_id: machineId.value,
+        schedule_id: scheduleId,
+        scheduled_period_date: selectedPeriod.value ? dateKey(selectedPeriod.value.dueDate) : null,
+        is_unscheduled: isUnscheduled.value || !scheduleId,
+        maintenance_date: maintenanceDate.value,
+        status: 'completed',
+        ...timing,
+      });
+      msg = user.value?.role === 'technician'
+        ? 'Laporan terkirim. Menunggu approval manager atau admin.'
+        : `Laporan tersimpan untuk ${rows.length} komponen.`;
+    }
+    clearDraft();
+    await showAlert('success', revision.value ? 'Revisi terkirim' : 'Laporan terkirim', msg);
     showSaveModal.value = false;
-    skipLeaveGuard.value = true;
     window.location.href = '/approvals';
   } catch (err) {
-    showAlert('error', 'Gagal!', err.response?.data?.message || err.message);
+    const data = err.response?.data;
+    const detail = data?.errors ? Object.values(data.errors).flat()[0] : null;
+    showAlert('error', 'Gagal mengirim', data?.message || detail || err.message);
   } finally {
     submitting.value = false;
   }
@@ -827,17 +998,6 @@ const stockList = ref([]);
 
 // ── Mount ──────────────────────────────────────────────────────────────────
 onMounted(async () => {
-  window.addEventListener('beforeunload', handleBeforeUnload);
-  unregisterBeforeListener = router.on('before', (event) => {
-    if (skipLeaveGuard.value || !hasUnsubmittedProgress.value) return;
-    event.preventDefault();
-    confirmAbandonReport().then((confirmed) => {
-      if (!confirmed) return;
-      skipLeaveGuard.value = true;
-      router.visit(event.detail.visit.url);
-    });
-  });
-
   // Load stocks in parallel (non-blocking)
   axios.get('/api/stocks').then(res => { stockList.value = res.data; }).catch(() => {});
 
@@ -850,7 +1010,9 @@ onMounted(async () => {
     return;
   }
 
-  const queryId = new URLSearchParams(window.location.search).get('machine');
+  const params = new URLSearchParams(window.location.search);
+  const queryId = params.get('machine');
+  const reviseId = params.get('revise');
   if (queryId) {
     // Pre-fill combobox text from machines list or just ID
     selectedMachineId.value = String(queryId);
@@ -858,11 +1020,11 @@ onMounted(async () => {
     // Set combobox display name after list loaded
     const found = machinesList.value.find(m => String(m.id) === String(queryId));
     if (found) machineSearch.value = found.name;
+    if (reviseId && machine.value) await startRevision(reviseId);
   }
 });
 
 onUnmounted(() => {
-  window.removeEventListener('beforeunload', handleBeforeUnload);
-  unregisterBeforeListener?.();
+  clearTimeout(draftTimer);
 });
 </script>

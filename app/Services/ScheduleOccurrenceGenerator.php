@@ -21,6 +21,18 @@ use Illuminate\Support\Str;
 class ScheduleOccurrenceGenerator
 {
     /**
+     * Mulai bulan ini (Y-m) jadwal dibagi dengan BalancedScheduleAllocator (beban per hari rata,
+     * jarak antar bulan 3 sampai 5 minggu). Bulan sebelumnya tetap memakai putaran urutan impor lama,
+     * jadi tanggal yang sudah berjalan tidak berubah.
+     */
+    public const BALANCED_FROM = '2027-02';
+
+    public static function usesBalancedAllocation(int $year, int $month): bool
+    {
+        return sprintf('%04d-%02d', $year, $month) >= self::BALANCED_FROM;
+    }
+
+    /**
      * Generate occurrences for the current month and the following 5 months
      * (6-month rolling window), for every city. Safe to run repeatedly —
      * machine/month pairs that already have occurrences are skipped.
@@ -105,10 +117,15 @@ class ScheduleOccurrenceGenerator
         $now = Carbon::now();
         for ($i = 0; $i < 6; $i++) {
             $date = $now->copy()->addMonthsNoOverflow($i);
-            ScheduleOccurrence::whereIn('machine_id', $machineIds)
-                ->where('period_year', $date->year)
-                ->where('period_month', $date->month)
-                ->delete();
+            $query = ScheduleOccurrence::where('period_year', $date->year)
+                ->where('period_month', $date->month);
+
+            if (self::usesBalancedAllocation($date->year, $date->month)) {
+                // Pembagian baru: hanya jadwal ini yang disusun ulang, mesin lain tidak bergeser.
+                $query->where('schedule_id', $schedule->id)->delete();
+            } else {
+                $query->whereIn('machine_id', $machineIds)->delete();
+            }
         }
 
         $this->generateUpcomingForCity($machine->kota);
@@ -131,7 +148,7 @@ class ScheduleOccurrenceGenerator
     /**
      * Active schedules of a city ordered by import_order, each with its machine loaded.
      */
-    protected function activeSchedulesForCity(string $kota)
+    public function activeSchedulesForCity(string $kota)
     {
         return MaintenanceSchedule::with('machine')
             ->where('is_active', true)
@@ -171,22 +188,15 @@ class ScheduleOccurrenceGenerator
             return [];
         }
 
-        $holidays = $this->getHolidaySet($year);
-
-        // Build the list of all working days in this month (Mon-Sat, no holidays).
-        $workingDays = [];
-        $date = Carbon::create($year, $month, 1);
-        $daysInMonth = $date->daysInMonth;
-        for ($d = 1; $d <= $daysInMonth; $d++) {
-            $day = Carbon::create($year, $month, $d);
-            if (!$day->isSunday() && !isset($holidays[$day->toDateString()])) {
-                $workingDays[] = $day;
-            }
-        }
+        $workingDays = $this->workingDaysFor($year, $month);
 
         if (empty($workingDays)) {
             return [];
         }
+
+        $balanced = self::usesBalancedAllocation($year, $month)
+            ? $this->allocateBalanced($kota, $year, $month, $pending, $workingDays)
+            : null;
 
         // Split working days into first half (weeks 1-2) and second half (weeks 3-4+)
         // for 2x/month schedules.  The split point is the middle working day.
@@ -199,9 +209,9 @@ class ScheduleOccurrenceGenerator
         foreach ($pending as $schedule) {
             $order = $schedule->machine->import_order ?? (100000 + ++$fallbackOrder);
             $interval = (int) $schedule->interval_days;
-            $dueDates = $this->idealDatesForSchedule(
-                $order, $interval, $workingDays, $midPoint
-            );
+            $dueDates = $balanced !== null
+                ? array_map(fn ($d) => Carbon::parse($d), $balanced[$schedule->id] ?? [])
+                : $this->idealDatesForSchedule($order, $interval, $workingDays, $midPoint);
 
             foreach ($dueDates as $date) {
                 $dateString = $date->toDateString();
@@ -229,6 +239,63 @@ class ScheduleOccurrenceGenerator
         }
 
         return $earliest;
+    }
+
+    /**
+     * Hari kerja satu bulan (Senin sampai Sabtu, tanpa libur nasional).
+     *
+     * @return Carbon[]
+     */
+    public function workingDaysFor(int $year, int $month): array
+    {
+        $holidays = $this->getHolidaySet($year);
+        $workingDays = [];
+        $daysInMonth = Carbon::create($year, $month, 1)->daysInMonth;
+        for ($d = 1; $d <= $daysInMonth; $d++) {
+            $day = Carbon::create($year, $month, $d);
+            if (!$day->isSunday() && !isset($holidays[$day->toDateString()])) {
+                $workingDays[] = $day;
+            }
+        }
+        return $workingDays;
+    }
+
+    /**
+     * Pembagian rata untuk jadwal yang belum punya tanggal di bulan ini. Beban awal per hari diambil
+     * dari jadwal kota yang sudah ada, tanggal terakhir tiap jadwal dari bulan-bulan sebelumnya.
+     *
+     * @return array<string, string[]> schedule_id => tanggal (Y-m-d)
+     */
+    protected function allocateBalanced(string $kota, int $year, int $month, $pending, array $workingDays): array
+    {
+        $monthStart = Carbon::create($year, $month, 1)->startOfDay();
+
+        $prev = ScheduleOccurrence::whereIn('schedule_id', $pending->pluck('id'))
+            ->whereDate('due_date', '<', $monthStart->toDateString())
+            ->selectRaw('schedule_id, MAX(due_date) as last_due')
+            ->groupBy('schedule_id')
+            ->pluck('last_due', 'schedule_id');
+
+        $load = ScheduleOccurrence::query()
+            ->join('machines', 'machines.id', '=', 'schedule_occurrences.machine_id')
+            ->where('machines.kota', $kota)
+            ->where('schedule_occurrences.period_year', $year)
+            ->where('schedule_occurrences.period_month', $month)
+            ->selectRaw('schedule_occurrences.due_date as d, COUNT(*) as c')
+            ->groupBy('schedule_occurrences.due_date')
+            ->get()
+            ->mapWithKeys(fn ($r) => [substr((string) $r->d, 0, 10) => (int) $r->c])
+            ->all();
+
+        $fallbackOrder = 0;
+        $items = $pending->map(fn ($s) => [
+            'id' => $s->id,
+            'interval' => (int) $s->interval_days,
+            'prev' => isset($prev[$s->id]) ? Carbon::parse($prev[$s->id])->startOfDay() : null,
+            'order' => $s->machine->import_order ?? (100000 + ++$fallbackOrder),
+        ])->all();
+
+        return (new BalancedScheduleAllocator())->allocate($workingDays, $items, $load)['dates'];
     }
 
     /**
@@ -307,17 +374,20 @@ class ScheduleOccurrenceGenerator
     protected function getHolidaySet(int $year): array
     {
         $cacheKey = "holidays_{$year}";
-        $list = Cache::remember($cacheKey, now()->addHours(24), function () use ($year) {
+        $list = Cache::get($cacheKey);
+        if ($list === null) {
+            $list = [];
             try {
                 $response = Http::timeout(10)->get("https://api-hari-libur.vercel.app/api?year={$year}");
                 if ($response->successful()) {
-                    return $response->json('data', []);
+                    $list = $response->json('data', []);
+                    // Hanya hasil yang berhasil disimpan; kegagalan API tidak boleh membuat daftar kosong menempel 24 jam.
+                    Cache::put($cacheKey, $list, now()->addHours(24));
                 }
             } catch (\Exception $e) {
-                // Ignore — fall back to no known holidays if the API is unreachable.
+                // API tidak terjangkau: untuk sementara anggap tidak ada libur, tanpa menyimpan hasil kosong.
             }
-            return [];
-        });
+        }
 
         $map = [];
         foreach ((array) $list as $holiday) {

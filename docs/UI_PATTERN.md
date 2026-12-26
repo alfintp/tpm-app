@@ -61,3 +61,39 @@ Acuan singkat sebelum membuat atau mengubah halaman. Pengguna terbanyak memakai 
 - Buka di lebar 390, 820, dan 1366 px: tidak ada scroll horizontal, tombol bisa ditekan jempol, modal tertutup dengan Escape.
 - Cek keyboard: Tab berurutan, fokus terlihat.
 - Jalankan `npx vite build` (atau `npm run build`) dan pastikan lolos.
+
+## Arti warna status di halaman Laporan
+
+Hijau hanya berarti "sudah terisi atau selesai". Jangan pakai hijau untuk "bisa diisi".
+
+- Jingga (`orange`): jadwal terbuka, bisa diisi sekarang. Jingga tua: terbuka tapi sudah terlambat. Jingga juga untuk jadwal yang dibuka manual.
+- Biru: laporan diminta revisi (menunggu pelapor).
+- Merah: terkunci karena terlambat, atau batas revisi terlewat.
+- Abu-abu: terkunci karena belum waktunya.
+
+## Alur laporan (aturan produk)
+
+- Laporan terjadwal diisi sekali, semua komponen wajib terisi (OK atau Tidak OK). Laporan di luar jadwal boleh sebagian.
+- Approver tidak menolak laporan, tetapi meminta revisi dengan catatan wajib. Penanda komponen hanya petunjuk. Pelapor bisa mengubah semua komponen. Batas revisi akhir bulan jadwal.
+- Pengajuan buka kunci berlaku per jadwal dan kedaluwarsa otomatis di akhir bulan jadwal.
+- Draf isian laporan disimpan di `localStorage` per akun, mesin, dan jadwal (tidak lintas perangkat).
+- Hanya ada satu alur approval ("Alur TPM", disimpan sebagai grup `default`). Tidak ada alur per role pelapor. Setiap laporan menyimpan snapshot alurnya (`approval_flow_snapshot`), jadi mengubah alur tidak mengubah laporan yang sedang berjalan. Fitur baru di luar TPM nanti punya alurnya sendiri.
+
+## Daftar dan pagination
+
+- `DataTable` dengan `paginate` menjaga tinggi tabel (komponen `StableHeight`) supaya posisi pagination tidak naik turun antar halaman.
+- Setiap `DataTable` memakai kunci baris yang unik. Bila `id` bisa berulang (satu mesin punya banyak pengajuan), isi `row-key` dengan kolom unik, misalnya `unlock_request_id` atau `record_id`.
+
+## Rekap dan grafik dashboard
+
+- Satu ukuran untuk kepatuhan: jadwal yang jatuh tempo, dengan tiga status saja (tepat waktu hijau, terlambat oranye, belum diisi merah). Jadwal yang belum jatuh tempo hanya disebut dalam kalimat, tidak jadi status. Jangan menambah status "sebagian".
+- Warna status ada di `COLORS` (`lib/insightFormat.js`), masing-masing minimal 3:1 terhadap putih. Warna selalu dipasangkan dengan label teks. Teks di dalam batang berwarna hanya bila kontrasnya lolos, kalau tidak angka ditaruh di legenda atau kartu.
+- Approval di rekap mengenal: disetujui penuh, menunggu per role, perlu revisi, revisi lewat batas. "Ditolak" hanya muncul untuk data lama.
+- Grafik per bulan memakai rentang "Dari bulan" dan "Sampai bulan" (maksimal 12 bulan), selalu ada tabel angka di bawahnya, dan boleh digeser ke samping di layar sempit tanpa menggeser halaman.
+- Rekap dan dashboard berbagi satu filter periode (`lib/insightFilters.js`). Rekap memakai `InsightFilterBar` yang sama.
+
+## Tombol Kembali
+
+- `lib/backRestore.js` memulihkan posisi scroll (wadah scroll ada di `App.vue`, bukan window) dan keadaan layar saat pengguna kembali dari halaman lain. Kunjungan biasa selalu mulai dari atas dan dari keadaan awal.
+- Halaman yang ingin keadaannya ikut pulih: panggil `takeState('nama')` saat setup untuk nilai awal ref (tab, filter, halaman tabel), dan `saveState('nama', {...})` di `onBeforeUnmount`. Dashboard dan panel laporannya sudah memakai ini.
+- Data yang dimuat lewat axios sebaiknya disimpan di variabel modul agar daftar langsung tampil saat kembali, lalu disegarkan di latar belakang (lihat `dataCache` di `Dashboard.vue`).

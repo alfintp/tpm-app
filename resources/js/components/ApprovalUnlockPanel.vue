@@ -4,6 +4,7 @@
       <li class="badge badge-amber">{{ pendingCount }} menunggu</li>
       <li class="badge badge-green">{{ approvedCount }} disetujui</li>
       <li class="badge badge-red">{{ rejectedCount }} ditolak</li>
+      <li v-if="expiredCount" class="badge badge-slate">{{ expiredCount }} kedaluwarsa</li>
     </ul>
 
     <DataTable
@@ -18,12 +19,15 @@
       mobile-cards
       dense
       :paginate="false"
+      stable-height
+      row-key="unlock_request_id"
+      :reset-key="`${items.length}|${perPage}`"
       actions-width="w-48"
     >
       <template #cell-name="{ row }">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <button type="button" class="whitespace-normal break-words text-left text-base font-semibold text-slate-900 hover:text-brand-gradation hover:underline" @click.stop="$emit('go-to-machine', row.id)">{{ row.name }}</button>
-          <span v-if="row.unlock_requested_period" class="badge badge-slate">Jadwal {{ row.unlock_requested_period }}</span>
+          <span v-if="row.period_date || row.unlock_requested_period" class="badge badge-slate">Jadwal {{ row.period_date ? periodLabel(row.period_date) : row.unlock_requested_period }}</span>
         </div>
       </template>
 
@@ -48,10 +52,10 @@
 
       <template #actions="{ row }">
         <div v-if="row.unlock_status === 'pending'" class="flex flex-wrap items-center gap-1.5 @3xl:justify-end">
-          <button type="button" class="btn btn-success btn-sm" :disabled="processingId === row.id" @click.stop="openModal(row, 'approved')">
+          <button type="button" class="btn btn-success btn-sm w-24" :disabled="processingId === row.id" @click.stop="openModal(row, 'approved')">
             <Check aria-hidden="true" /> Setujui
           </button>
-          <button type="button" class="btn btn-danger btn-sm" :disabled="processingId === row.id" @click.stop="openModal(row, 'rejected')">
+          <button type="button" class="btn btn-danger btn-sm w-24" :disabled="processingId === row.id" @click.stop="openModal(row, 'rejected')">
             <X aria-hidden="true" /> Tolak
           </button>
         </div>
@@ -145,7 +149,9 @@ const pendingCount  = computed(() => props.items.filter(i => i.unlock_status ===
 const approvedCount = computed(() => props.items.filter(i => i.unlock_status === 'approved').length);
 const rejectedCount = computed(() => props.items.filter(i => i.unlock_status === 'rejected').length);
 
-const statusBadge = (s) => ({ pending: 'badge-amber', approved: 'badge-green', rejected: 'badge-red' }[s] ?? 'badge-slate');
+const statusBadge = (s) => ({ pending: 'badge-amber', approved: 'badge-green', rejected: 'badge-red', expired: 'badge-slate' }[s] ?? 'badge-slate');
+const expiredCount = computed(() => props.items.filter(i => i.unlock_status === 'expired').length);
+const periodLabel = (d) => new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 
 const initials = (name) => {
   if (!name) return '?';
@@ -168,6 +174,7 @@ const confirmAction = async () => {
   try {
     const response = await axios.post(`/api/machines/${item.id}/approve-unlock`, {
       decision: decision,
+      request_id: item.unlock_request_id,
       notes: notes.trim() || null
     });
     await showAlert('success', 'Berhasil', response.data.message);

@@ -85,39 +85,39 @@ class MaintenanceRecordController extends Controller
             }
         }
 
-        // Machine Locking Logic
+        // Kunci: jadwal terjadwal hanya bisa dilaporkan di jendela H-x sampai H+y miliknya sendiri
+        // atau bila pengajuan buka kunci untuk jadwal itu disetujui dan belum kedaluwarsa.
         if ($authUser) {
-            $isOpen = $machine->isOpenForMaintenance();
-            
-            if (!$isOpen) {
-                // Check if this is a continuation of a partially checked machine
-                // A machine is "partially checked" if some components are already completed for the current/nearest period
-                $dueDate = Carbon::parse($validated['scheduled_period_date'] ?? now())->startOfDay();
-                $periodStart = $dueDate->copy()->startOfMonth();
-                
-                $periodRecords = $machine->records()
-                    ->where('status', 'completed')
-                    ->whereDate('maintenance_date', '>=', $periodStart)
-                    ->whereDate('maintenance_date', '<=', Carbon::today())
-                    ->get();
+            $isUnscheduledReport = (bool) ($validated['is_unscheduled'] ?? false);
+            $open = $isUnscheduledReport || empty($validated['scheduled_period_date'])
+                ? $machine->isOpenForMaintenance()
+                : $machine->isPeriodOpen($validated['scheduled_period_date']);
 
-                $checkedIds = [];
-                foreach ($periodRecords as $r) {
-                    foreach ($r->actions as $a) {
-                        if ($a->machine_component_id) $checkedIds[] = $a->machine_component_id;
-                    }
-                }
-                $checkedIds = array_unique($checkedIds);
-                $totalComponents = $machine->components()->count();
-                $checkedCount = count($checkedIds);
-                
-                $isPartiallyDone = ($checkedCount > 0 && $checkedCount < $totalComponents);
+            if (!$open) {
+                return response()->json([
+                    'message' => 'Jadwal ini terkunci. Laporan hanya dapat dibuat dalam periode jadwal maintenance, atau setelah pengajuan buka kunci disetujui.',
+                    'error' => 'Jadwal ini terkunci. Laporan hanya dapat dibuat dalam periode jadwal maintenance, atau setelah pengajuan buka kunci disetujui.',
+                ], 403);
+            }
+        }
 
-                if (!$isPartiallyDone) {
-                    return response()->json([
-                        'error' => 'Mesin sedang terkunci. Laporan hanya dapat dibuat dalam periode jadwal maintenance yang ditentukan.'
-                    ], 403);
-                }
+        // Satu jadwal satu laporan lengkap. Laporan lama yang ditolak (sebelum sistem revisi) tidak menghalangi.
+        if (empty($validated['is_unscheduled']) && !empty($validated['schedule_id']) && !empty($validated['scheduled_period_date'])) {
+            $existing = MaintenanceRecord::where('machine_id', $machine->id)
+                ->where('schedule_id', $validated['schedule_id'])
+                ->whereDate('scheduled_period_date', $validated['scheduled_period_date'])
+                ->where('is_unscheduled', false)
+                ->where('status', 'completed')
+                ->with('latestApproval')
+                ->get()
+                ->first(fn ($r) => $r->latestApproval?->decision !== 'rejected');
+            if ($existing) {
+                return response()->json(['message' => 'Laporan untuk jadwal ini sudah dikirim. Jika perlu perbaikan, tunggu permintaan revisi dari approver.'], 409);
+            }
+
+            $missing = $this->missingComponents($machine, $validated['actions'] ?? []);
+            if ($missing !== null) {
+                return response()->json(['message' => $missing], 422);
             }
         }
 
@@ -151,17 +151,11 @@ class MaintenanceRecordController extends Controller
             $recordData['is_late'] = $isLate;
 
             // Snapshot approval flow for this report so future flow changes only affect new reports
-            $reporterRole = $authUser?->role ?? 'default';
+            // Semua pelapor memakai satu alur (grup 'default', ditampilkan sebagai "TPM").
             $flowSteps = ApprovalFlowStep::active()
-                ->where('reporter_role', $reporterRole)
+                ->where('reporter_role', 'default')
                 ->ordered()
                 ->get();
-            if ($flowSteps->isEmpty() && $reporterRole !== 'default') {
-                $flowSteps = ApprovalFlowStep::active()
-                    ->where('reporter_role', 'default')
-                    ->ordered()
-                    ->get();
-            }
             $recordData['approval_flow_snapshot'] = $flowSteps->map(fn ($s) => [
                 'id' => $s->id,
                 'reporter_role' => $s->reporter_role,
@@ -176,63 +170,172 @@ class MaintenanceRecordController extends Controller
             $machineName = $machine ? $machine->name : 'Mesin';
             ActivityLog::log('Kirim Laporan', "Mengirimkan laporan maintenance untuk mesin: {$machineName} dengan status: " . strtoupper($record->status));
 
-            if (!empty($validated['actions'])) {
-                foreach ($validated['actions'] as $actionData) {
-                    $indicatorValues = $actionData['indicator_values'] ?? [];
-                    unset($actionData['indicator_values']);
+            $this->createActions($record, $validated['actions'] ?? []);
 
-                    // Auto-calculate condition_after_pct from indicator values if provided
-                    if (!empty($indicatorValues)) {
-                        $trueCount = collect($indicatorValues)->where('value', true)->count();
-                        $totalCount = count($indicatorValues);
-                        $actionData['condition_after_pct'] = $totalCount > 0
-                            ? round(($trueCount / $totalCount) * 100, 1)
-                            : ($actionData['condition_after_pct'] ?? null);
+            return response()->json($record->load(['actions.component', 'actions.stock', 'actions.indicatorValues.indicator']), 201);
+        }, 3);
+    }
+
+    /**
+     * Laporan terjadwal wajib mencakup semua komponen mesin, dan tiap komponen wajib punya
+     * hasil OK atau Tidak OK untuk semua indikatornya. Mengembalikan pesan galat, atau null bila lengkap.
+     */
+    private function missingComponents(Machine $machine, array $actions): ?string
+    {
+        $components = $machine->components()->with('indicators:id,machine_component_id')->get();
+        $byComponent = collect($actions)->keyBy('machine_component_id');
+        $missing = [];
+
+        foreach ($components as $component) {
+            $action = $byComponent->get($component->id);
+            if (!$action) {
+                $missing[] = $component->name;
+                continue;
+            }
+            $expected = $component->indicators->pluck('id')->all();
+            if (!empty($expected)) {
+                $given = collect($action['indicator_values'] ?? [])->pluck('component_indicator_id')->all();
+                if (array_diff($expected, $given)) {
+                    $missing[] = $component->name;
+                }
+            }
+        }
+
+        if (empty($missing)) {
+            return null;
+        }
+
+        $preview = implode(', ', array_slice($missing, 0, 5));
+        $more = count($missing) > 5 ? ' dan ' . (count($missing) - 5) . ' lainnya' : '';
+        return count($missing) . ' komponen belum diisi: ' . $preview . $more . '. Semua komponen wajib diisi OK atau Tidak OK sebelum laporan dikirim.';
+    }
+
+    private function createActions(MaintenanceRecord $record, array $actions): void
+    {
+        foreach ($actions as $actionData) {
+            $indicatorValues = $actionData['indicator_values'] ?? [];
+            unset($actionData['indicator_values']);
+
+            // Kondisi akhir dihitung dari indikator bila ada
+            if (!empty($indicatorValues)) {
+                $trueCount = collect($indicatorValues)->where('value', true)->count();
+                $totalCount = count($indicatorValues);
+                $actionData['condition_after_pct'] = $totalCount > 0
+                    ? round(($trueCount / $totalCount) * 100, 1)
+                    : ($actionData['condition_after_pct'] ?? null);
+            }
+
+            $action = $record->actions()->create($actionData);
+
+            foreach ($indicatorValues as $indicatorValue) {
+                $action->indicatorValues()->create($indicatorValue);
+            }
+
+            // Kurangi stok bila ini penggantian dengan stok terpilih
+            if (!empty($actionData['stock_id']) && !empty($actionData['stock_qty_used'])) {
+                $stock = Stock::find($actionData['stock_id']);
+                if ($stock && $stock->quantity >= $actionData['stock_qty_used']) {
+                    $stock->decrement('quantity', $actionData['stock_qty_used']);
+
+                    StockUsage::create([
+                        'stock_id' => $stock->id,
+                        'maintenance_action_id' => $action->id,
+                        'maintenance_record_id' => $record->id,
+                        'machine_id' => $record->machine_id,
+                        'machine_component_id' => $actionData['machine_component_id'] ?? null,
+                        'quantity_used' => $actionData['stock_qty_used'],
+                        'used_at' => Carbon::parse($record->maintenance_date)->toDateString(),
+                        'technician_id' => $record->technician_id,
+                    ]);
+
+                    if ($stock->fresh()->quantity <= $stock->limit_qty) {
+                        ActivityLog::log('Peringatan Stok Menipis', "Stok {$stock->name} ({$stock->code}) menipis: {$stock->fresh()->quantity} {$stock->unit} tersisa (limit: {$stock->limit_qty})");
                     }
-
-                    $action = $record->actions()->create($actionData);
-
-                    foreach ($indicatorValues as $indicatorValue) {
-                        $action->indicatorValues()->create($indicatorValue);
-                    }
-
-                    // Decrement stock if this is a replacement with stock selected
-                    if (!empty($actionData['stock_id']) && !empty($actionData['stock_qty_used'])) {
-                        $stock = Stock::find($actionData['stock_id']);
-                        if ($stock && $stock->quantity >= $actionData['stock_qty_used']) {
-                            $stock->decrement('quantity', $actionData['stock_qty_used']);
-
-                            StockUsage::create([
-                                'stock_id' => $stock->id,
-                                'maintenance_action_id' => $action->id,
-                                'maintenance_record_id' => $record->id,
-                                'machine_id' => $record->machine_id,
-                                'machine_component_id' => $actionData['machine_component_id'] ?? null,
-                                'quantity_used' => $actionData['stock_qty_used'],
-                                'used_at' => Carbon::parse($record->maintenance_date)->toDateString(),
-                                'technician_id' => $record->technician_id,
-                            ]);
-
-                            if ($stock->fresh()->quantity <= $stock->limit_qty) {
-                                ActivityLog::log('Peringatan Stok Menipis', "Stok {$stock->name} ({$stock->code}) menipis: {$stock->fresh()->quantity} {$stock->unit} tersisa (limit: {$stock->limit_qty})");
-                            }
-                        }
-                    }
-
-                    // NOTE: component and machine condition updates are deferred until approval
                 }
             }
 
-            // Reset unlock status if progress is now 100%
-            $progress = $machine->maintenance_progress;
-            if ($progress >= 100) {
-                $machine->update([
-                    'unlock_status' => 'none',
-                    'unlock_expires_at' => null,
-                ]);
+            // Kondisi komponen dan mesin baru diperbarui setelah approval terakhir.
+        }
+    }
+
+    /**
+     * Pembuat laporan mengisi ulang laporan yang diminta revisi. Semua komponen boleh diubah.
+     * Laporan kembali ke tahap approval yang meminta revisi.
+     */
+    public function revise(Request $request, $id)
+    {
+        $authUser = $request->user();
+        $record = MaintenanceRecord::with(['machine', 'approvals', 'actions'])->findOrFail($id);
+
+        if (!$authUser || $record->technician_id !== $authUser->id) {
+            return response()->json(['message' => 'Hanya pembuat laporan yang dapat merevisi laporan ini.'], 403);
+        }
+
+        $pending = $record->unresolvedRevision();
+        if (!$pending) {
+            return response()->json(['message' => 'Laporan ini tidak sedang diminta revisi.'], 409);
+        }
+
+        $deadline = $record->revisionDeadline();
+        if (now()->greaterThan($deadline)) {
+            return response()->json(['message' => 'Tenggat revisi (akhir bulan jadwal) sudah lewat. Laporan ini tidak bisa direvisi lagi.'], 422);
+        }
+
+        $validated = $request->validate([
+            'start_time' => 'nullable|date_format:H:i',
+            'end_time' => 'nullable|date_format:H:i',
+            'duration_minutes' => 'nullable|integer|min:0',
+            'notes' => 'nullable|string',
+            'actions' => 'required|array|min:1',
+            'actions.*.action_type' => 'required|in:repair,replace,inspect,clean,lubricate',
+            'actions.*.machine_component_id' => 'required|exists:machine_components,id',
+            'actions.*.condition_before_pct' => 'nullable|numeric|min:0|max:100',
+            'actions.*.condition_after_pct' => 'nullable|numeric|min:0|max:100',
+            'actions.*.description' => 'nullable|string',
+            'actions.*.indicator_values' => 'nullable|array',
+            'actions.*.indicator_values.*.component_indicator_id' => 'required|exists:component_indicators,id',
+            'actions.*.indicator_values.*.value' => 'required|boolean',
+            'actions.*.stock_id' => 'nullable|exists:stocks,id',
+            'actions.*.stock_qty_used' => 'nullable|integer|min:1',
+        ]);
+
+        if (!$record->is_unscheduled) {
+            $missing = $this->missingComponents($record->machine, $validated['actions']);
+            if ($missing !== null) {
+                return response()->json(['message' => $missing], 422);
+            }
+        }
+
+        return DB::transaction(function () use ($record, $validated, $pending, $authUser) {
+            // Kembalikan stok dari isian lama sebelum isian baru dihitung.
+            foreach (StockUsage::where('maintenance_record_id', $record->id)->get() as $usage) {
+                Stock::where('id', $usage->stock_id)->increment('quantity', $usage->quantity_used);
+                $usage->delete();
+            }
+            foreach ($record->actions as $old) {
+                $old->indicatorValues()->delete();
+                $old->delete();
             }
 
-            return response()->json($record->load(['actions.component', 'actions.stock', 'actions.indicatorValues.indicator']), 201);
+            $before = collect($validated['actions'])->pluck('condition_before_pct')->filter();
+            $record->update([
+                'start_time' => $validated['start_time'] ?? $record->start_time,
+                'end_time' => $validated['end_time'] ?? $record->end_time,
+                'duration_minutes' => $validated['duration_minutes'] ?? $record->duration_minutes,
+                'notes' => $validated['notes'] ?? $record->notes,
+                'condition_before_pct' => $before->count() ? round($before->avg(), 1) : $record->condition_before_pct,
+            ]);
+
+            $this->createActions($record, $validated['actions']);
+
+            $after = $record->fresh()->actions()->pluck('condition_after_pct')->filter();
+            $record->update(['condition_after_pct' => $after->count() ? round($after->avg(), 1) : null]);
+
+            $pending->update(['resolved_at' => now()]);
+
+            ActivityLog::log('Revisi Laporan', "Mengirim ulang laporan hasil revisi untuk mesin: " . ($record->machine?->name ?? 'Mesin') . " ke tahap {$pending->step_order}");
+
+            return response()->json($record->fresh()->load(['actions.component', 'actions.indicatorValues.indicator']));
         }, 3);
     }
 

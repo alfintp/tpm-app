@@ -77,7 +77,8 @@
     </div>
 
     <!-- Kartu komponen: padat, 3 kolom di laptop -->
-    <ul v-else class="grid gap-2 p-3 md:grid-cols-2 xl:grid-cols-3">
+    <StableHeight v-else :reset-key="`${filteredComponents.length}|${perPage}`">
+    <ul class="grid gap-2 p-3 md:grid-cols-2 xl:grid-cols-3">
       <li v-for="comp in paginatedComponents" :key="comp.id" class="flex flex-col rounded-lg border border-slate-200 bg-white p-3">
         <div class="flex items-start gap-2">
           <div class="min-w-0 flex-1">
@@ -134,6 +135,7 @@
         </div>
       </li>
     </ul>
+    </StableHeight>
 
     <TablePagination
       v-if="filteredComponents.length > 0"
@@ -152,6 +154,7 @@ import ActionMenu from './ActionMenu.vue';
 import ClearableField from './ClearableField.vue';
 import { Boxes, ClipboardList, Upload, Plus, History, Pencil, Trash2 } from 'lucide-vue-next';
 import TablePagination from './TablePagination.vue';
+import StableHeight from './StableHeight.vue';
 
 const props = defineProps({
   components: { type: Array, default: () => [] },

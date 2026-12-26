@@ -49,14 +49,20 @@ class MaintenanceScheduleController extends Controller
         // Shape the response like the schedules this endpoint used to return (machine_id,
         // next_due_date, schedule_type, id) so existing frontend consumers keep working.
         // Priority: machines with approved unlock appear first, then by due_date ascending.
-        $result = $occurrences->map(function (ScheduleOccurrence $occ) {
+        \App\Models\MachineUnlockRequest::expireStale();
+        $unlockedKeys = \App\Models\MachineUnlockRequest::effectiveApproved()
+            ->whereNotNull('period_date')
+            ->get(['machine_id', 'period_date'])
+            ->map(fn ($r) => $r->machine_id . '|' . $r->period_date->toDateString())
+            ->all();
+
+        $result = $occurrences->map(function (ScheduleOccurrence $occ) use ($unlockedKeys) {
             // Check unlock priority via a lightweight query instead of loading full machine
-            $machine = $occ->machine;
-            $isUnlockPriority = $machine
-                && $machine->unlock_status === 'approved'
-                && ($machine->unlock_approved_at
-                    ? $machine->unlock_approved_at->format('Y-m') === Carbon::today()->format('Y-m')
-                    : ($machine->unlock_expires_at && $machine->unlock_expires_at->isFuture()));
+            $isUnlockPriority = in_array(
+                $occ->machine_id . '|' . $occ->due_date->toDateString(),
+                $unlockedKeys,
+                true
+            );
 
             return [
                 'id' => $occ->schedule_id,

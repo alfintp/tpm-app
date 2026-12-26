@@ -3,7 +3,8 @@
     <li v-for="(step, i) in flowSteps" :key="step.step_order" class="flex items-center gap-1" :aria-current="isStepCurrent(step.step_order) ? 'step' : undefined">
       <span v-if="i > 0" class="text-slate-500" aria-hidden="true">&rsaquo;</span>
       <span class="inline-flex items-center gap-1" :class="stepClass(step.step_order)">
-        <X v-if="isStepRejected(step.step_order)" class="size-4 shrink-0" aria-hidden="true" />
+        <RotateCcw v-if="isStepRejected(step.step_order) && status === 'revision'" class="size-4 shrink-0" aria-hidden="true" />
+        <X v-else-if="isStepRejected(step.step_order)" class="size-4 shrink-0" aria-hidden="true" />
         <Check v-else-if="isStepCompleted(step.step_order)" class="size-4 shrink-0" aria-hidden="true" />
         <Clock v-else-if="isStepCurrent(step.step_order)" class="size-4 shrink-0" aria-hidden="true" />
         <span v-else class="flex size-5 shrink-0 items-center justify-center rounded-full border border-slate-500 text-xs font-semibold leading-none" aria-hidden="true">{{ step.step_order }}</span>
@@ -17,7 +18,7 @@
 
 <script setup>
 import { computed } from 'vue';
-import { Check, X, Clock } from 'lucide-vue-next';
+import { Check, X, Clock, RotateCcw } from 'lucide-vue-next';
 
 // Satu baris ringkas: tiap tahap = ikon + nama role. Status tahap selalu ada sebagai ikon dan teks sr-only.
 const props = defineProps({
@@ -30,19 +31,20 @@ const props = defineProps({
   pendingRoleDisplay: { type: String, default: null },
 });
 
-const isStepRejected = (step) => props.status === 'rejected' && step === props.currentStep;
+const isRevisionStatus = computed(() => ['revision', 'revision_expired', 'rejected'].includes(props.status));
+const isStepRejected = (step) => isRevisionStatus.value && step === props.currentStep;
 const isStepCompleted = (step) => !isStepRejected(step) && step <= props.completedSteps;
 const isStepCurrent = (step) => step === props.currentStep && props.status === 'pending';
 
 const stepStateText = (step) => {
-  if (isStepRejected(step)) return 'ditolak';
+  if (isStepRejected(step)) return props.status === 'revision' ? 'minta revisi' : props.status === 'revision_expired' ? 'revisi terlewat' : 'ditolak';
   if (isStepCompleted(step)) return 'selesai';
   if (isStepCurrent(step)) return 'menunggu';
   return 'belum';
 };
 
 const stepClass = (step) => {
-  if (isStepRejected(step)) return 'font-semibold text-red-800';
+  if (isStepRejected(step)) return props.status === 'revision' ? 'font-semibold text-blue-800' : 'font-semibold text-red-800';
   if (isStepCompleted(step)) return 'text-emerald-800';
   if (isStepCurrent(step)) return 'font-semibold text-amber-800';
   return 'text-slate-700';

@@ -22,6 +22,7 @@
     </div>
 
     <template v-else>
+      <component :is="stable ? StableHeight : 'div'" v-bind="stable ? { resetKey: stableKey } : {}">
       <!-- Tampilan tabel -->
       <div :class="['overflow-x-auto', mobileCards ? 'hidden @3xl:block' : '']">
         <Table :class="['w-full border-none', minWidth, tableClass]">
@@ -47,7 +48,7 @@
           <TableBody>
             <TableRow
               v-for="(row, rowIndex) in rows"
-              :key="row.id ?? rowIndex"
+              :key="row[rowKey] ?? row.id ?? rowIndex"
               :class="['border-b border-slate-100 transition-colors last:border-0 hover:bg-slate-50', rowClickable ? 'cursor-pointer' : '']"
               @click="rowClickable ? $emit('row-click', row) : undefined"
             >
@@ -73,7 +74,7 @@
       <ul v-if="mobileCards" class="divide-y divide-slate-200 @3xl:hidden">
         <li
           v-for="(row, rowIndex) in rows"
-          :key="row.id ?? rowIndex"
+          :key="row[rowKey] ?? row.id ?? rowIndex"
           :class="[dense ? 'space-y-1.5 p-3' : 'space-y-3 p-4', rowClickable ? 'cursor-pointer active:bg-slate-50' : '']"
           @click="rowClickable ? $emit('row-click', row) : undefined"
         >
@@ -100,6 +101,7 @@
           </div>
         </li>
       </ul>
+      </component>
 
       <!-- Pagination -->
       <TablePagination
@@ -125,6 +127,7 @@ import {
   TableHead, TableHeader, TableRow,
 } from '../../views/components/ui/table';
 import TablePagination from './TablePagination.vue';
+import StableHeight from './StableHeight.vue';
 
 const props = defineProps({
   columns: {
@@ -156,9 +159,18 @@ const props = defineProps({
   actionsAlign: { type: String, default: 'right' },
   actionsWidth: { type: String, default: 'w-[10%]' },
   rowClickable: { type: Boolean, default: false },
+  // Kolom unik per baris untuk key. Wajib diubah bila id tidak unik (mis. id mesin dengan banyak pengajuan).
+  rowKey: { type: String, default: 'id' },
+  // Tinggi daftar ditahan setinggi halaman terbesar supaya pagination tidak berpindah tempat.
+  // Bawaannya aktif bila tabel ini yang memegang pagination. Isi resetKey bila pagination ada di luar.
+  stableHeight: { type: Boolean, default: undefined },
+  resetKey: { type: [String, Number], default: '' },
 });
 
 defineEmits(['update:currentPage', 'update:perPage', 'row-click']);
+
+const stable = computed(() => props.stableHeight ?? props.paginate);
+const stableKey = computed(() => `${props.resetKey}|${props.totalRows}|${props.perPage}`);
 
 const slots = useSlots();
 const hasActions = computed(() => !!slots.actions);

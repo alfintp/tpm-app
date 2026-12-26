@@ -2,16 +2,17 @@
   <ModalShell v-if="show" title="Catatan approval" :subtitle="`Mesin: ${item?.machine_name ?? '-'}`" size="md" @close="$emit('close')">
     <div v-if="!item?.approvals?.length" class="rounded-md border border-dashed border-slate-500 px-4 py-8 text-center">
       <p class="font-medium text-slate-900">Belum ada catatan approval</p>
-      <p class="mt-1 text-sm text-slate-700">Catatan muncul setelah approver menyetujui atau menolak laporan ini.</p>
+      <p class="mt-1 text-sm text-slate-700">Catatan muncul setelah approver menyetujui atau meminta revisi laporan ini.</p>
     </div>
     <ol v-else class="space-y-3">
       <li v-for="(approval, idx) in item.approvals" :key="idx" class="rounded-md border border-slate-300 p-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
           <div class="flex items-center gap-2">
             <span class="badge badge-slate">Tahap {{ approval.step_order }}</span>
-            <span class="badge" :class="approval.decision === 'approved' ? 'badge-green' : 'badge-red'">
-              {{ approval.decision === 'approved' ? 'Disetujui' : 'Ditolak' }}
+            <span class="badge" :class="approval.decision === 'approved' ? 'badge-green' : approval.decision === 'revision' ? 'badge-blue' : 'badge-red'">
+              {{ approval.decision === 'approved' ? 'Disetujui' : approval.decision === 'revision' ? 'Revisi' : 'Ditolak' }}
             </span>
+            <span v-if="approval.decision === 'revision' && approval.resolved_at" class="badge badge-slate">Sudah direvisi</span>
           </div>
           <span class="text-sm text-slate-700">{{ formatDateTime(approval.decided_at) }}</span>
         </div>

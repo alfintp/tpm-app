@@ -25,7 +25,7 @@
     >
       <component :is="tab.icon" v-if="tab.icon" class="size-4 shrink-0 pointer-coarse:size-5" :class="modelValue === tab.key ? 'text-brand-gradation' : 'text-slate-600'" aria-hidden="true" />
       {{ tab.label }}
-      <span v-if="tab.badge" class="min-w-5 rounded-sm px-1.5 text-center text-xs font-bold leading-5 text-white" :class="tab.badgeTone === 'red' ? 'bg-red-700' : 'bg-amber-700'">{{ tab.badge }}<span class="sr-only"> menunggu</span></span>
+      <span v-if="tab.badge" class="min-w-5 rounded-sm px-1.5 text-center text-xs font-bold leading-5 text-white" :class="tab.badgeTone === 'red' ? 'bg-red-700' : 'bg-amber-700'">{{ tab.badge }}<span class="sr-only"> {{ tab.badgeLabel ?? 'menunggu' }}</span></span>
     </button>
   </div>
 </template>
@@ -34,7 +34,7 @@
 import { ref, nextTick } from 'vue';
 
 // Tab model segmen untuk seluruh aplikasi.
-//   tabs    : [{ key, label, icon?, badge?, badgeTone? }]  badge = angka menunggu (tampil bila > 0), badgeTone = amber | red  icon = komponen (mis. dari lucide-vue-next)
+//   tabs    : [{ key, label, icon?, badge?, badgeTone?, badgeLabel? }]  badgeLabel = kata untuk pembaca layar setelah angka (bawaan "menunggu")  badge = angka menunggu (tampil bila > 0), badgeTone = amber | red  icon = komponen (mis. dari lucide-vue-next)
 //   panelId : id panel konten; panel harus role="tabpanel" dengan id ini dan
 //             aria-labelledby="`${panelId}-tab-${aktif}`".
 // Semua tab berbobot sama (font-semibold) dan tinggi tetap, jadi lebar/tinggi bar tidak berubah

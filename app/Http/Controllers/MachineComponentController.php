@@ -480,9 +480,9 @@ class MachineComponentController extends Controller
                 ->filter(fn ($s) => ($s['reporter_role'] ?? null) === $reporterRole)
                 ->sortBy('step_order')
                 ->values();
-            if ($steps->isEmpty() && $reporterRole !== 'technician') {
+            if ($steps->isEmpty()) {
                 $steps = collect($snapshot)
-                    ->filter(fn ($s) => ($s['reporter_role'] ?? null) === 'technician')
+                    ->filter(fn ($s) => in_array($s['reporter_role'] ?? null, ['default', 'technician'], true))
                     ->sortBy('step_order')
                     ->values();
             }
@@ -493,8 +493,8 @@ class MachineComponentController extends Controller
                 ->sortBy('step_order')
                 ->values();
 
-            if ($steps->isEmpty() && $reporterRole !== 'technician') {
-                $steps = $allFlowSteps->filter(fn ($s) => $s->reporter_role === 'technician')
+            if ($steps->isEmpty()) {
+                $steps = $allFlowSteps->filter(fn ($s) => in_array($s->reporter_role, ['default', 'technician'], true))
                     ->sortBy('step_order')
                     ->values();
             }
@@ -538,6 +538,23 @@ class MachineComponentController extends Controller
                 'pending_role' => null,
                 'pending_role_display' => null,
                 'current_step' => $rejected->step_order,
+                'completed_steps' => $decisions->where('decision', 'approved')->count(),
+                'total_steps' => $totalSteps,
+                'approvals' => $approvalTrail,
+                'flow_steps' => $steps,
+            ];
+        }
+
+        $revisionPending = $record->unresolvedRevision();
+        if ($revisionPending) {
+            return [
+                'approval_status' => now()->greaterThan($record->revisionDeadline()) ? 'revision_expired' : 'revision',
+                'approval_notes' => $revisionPending->notes,
+                'approved_by' => $revisionPending->approver?->full_name,
+                'decided_at' => $revisionPending->decided_at,
+                'pending_role' => null,
+                'pending_role_display' => null,
+                'current_step' => $revisionPending->step_order,
                 'completed_steps' => $decisions->where('decision', 'approved')->count(),
                 'total_steps' => $totalSteps,
                 'approvals' => $approvalTrail,

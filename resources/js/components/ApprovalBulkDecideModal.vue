@@ -1,8 +1,8 @@
 <template>
   <div v-if="show" class="relative z-50">
     <ModalShell
-      :title="`${isRejected ? 'Tolak' : 'Setujui'} ${items.length} laporan`"
-      :subtitle="isRejected ? 'Isi alasan untuk setiap laporan. Alasan wajib pada setiap penolakan.' : 'Catatan bersifat opsional untuk setiap laporan.'"
+      :title="`${isRejected ? 'Revisi' : 'Setujui'} ${items.length} laporan`"
+      :subtitle="isRejected ? 'Tulis bagian yang perlu diperbaiki untuk setiap laporan. Catatan wajib.' : 'Catatan bersifat opsional untuk setiap laporan.'"
       size="lg"
       as-form
       @close="$emit('close')"
@@ -41,7 +41,7 @@
                 <li v-for="(action, idx) in details[item.record_id].actions" :key="idx" class="rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900">
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="font-semibold">{{ action.component_name }}</span>
-                    <span class="badge" :class="action.action_type === 'replace' ? 'badge-red' : 'badge-blue'">{{ action.action_type === 'replace' ? 'Ganti' : 'Inspeksi' }}</span>
+                    <span class="badge" :class="action.action_type === 'replace' ? 'badge-red' : 'badge-blue'">{{ action.action_type === 'replace' ? 'Ganti' : 'Dicek' }}</span>
                     <span v-if="action.condition_after != null" class="text-slate-700">
                       Kondisi {{ action.condition_before ?? '-' }}% menjadi <span class="font-semibold text-slate-900">{{ action.condition_after }}%</span>
                     </span>
@@ -49,12 +49,12 @@
                   <p v-if="action.description" class="mt-0.5 text-slate-700">{{ action.description }}</p>
                 </li>
               </ul>
-              <p v-else class="text-sm text-slate-700">Tidak ada tindakan pada laporan ini.</p>
+              <p v-else class="text-sm text-slate-700">Laporan ini belum memuat komponen.</p>
             </template>
           </div>
 
           <div>
-            <label :for="`bulk-note-${item.record_id}`" class="field-label">Catatan {{ isRejected ? '(wajib)' : '(opsional)' }}</label>
+            <label :for="`bulk-note-${item.record_id}`" class="field-label">{{ isRejected ? 'Apa yang perlu diperbaiki (wajib)' : 'Catatan (opsional)' }}</label>
             <textarea
               :id="`bulk-note-${item.record_id}`"
               :value="notesMap[item.record_id] ?? ''"
@@ -62,7 +62,7 @@
               class="field resize-none"
               :class="showErrors && noteError(item) ? 'border-red-700' : ''"
               :aria-invalid="!!(showErrors && noteError(item))"
-              :placeholder="isRejected ? 'Tuliskan alasan penolakan' : 'Tambahkan catatan jika perlu'"
+              :placeholder="isRejected ? 'Tulis bagian yang perlu diperbaiki' : 'Tambahkan catatan jika perlu'"
               @input="setNote(item.record_id, $event.target.value)"
             ></textarea>
             <p v-if="showErrors && noteError(item)" class="mt-1 text-sm font-medium text-red-700" role="alert">{{ noteError(item) }}</p>
@@ -76,9 +76,9 @@
 
       <template #footer>
         <button type="button" class="btn btn-secondary px-4" @click="$emit('close')">Batal</button>
-        <button type="submit" class="btn px-4" :class="isRejected ? 'btn-danger' : 'btn-success'" :disabled="loading || items.length === 0">
+        <button type="submit" class="btn px-4" :class="isRejected ? 'btn-warning' : 'btn-success'" :disabled="loading || items.length === 0">
           <Loader2 v-if="loading" class="animate-spin" aria-hidden="true" />
-          {{ loading ? 'Memproses...' : `${isRejected ? 'Tolak' : 'Setujui'} ${items.length} laporan` }}
+          {{ loading ? 'Memproses...' : `${isRejected ? 'Kembalikan' : 'Setujui'} ${items.length} laporan` }}
         </button>
       </template>
     </ModalShell>
@@ -101,7 +101,7 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'submit', 'remove']);
 
-const isRejected = computed(() => props.decision === 'rejected');
+const isRejected = computed(() => props.decision === 'revision');
 const notesMap = ref({});
 const expandedIds = ref([]);
 const details = ref({});
@@ -123,12 +123,12 @@ const setNote = (recordId, value) => {
   notesMap.value[recordId] = value;
 };
 
-// Alasan penolakan wajib, minimal 3 karakter (sama dengan validasi backend).
+// Catatan revisi wajib, minimal 3 karakter (sama dengan validasi backend).
 const noteError = (item) => {
   if (!isRejected.value) return null;
   const text = (notesMap.value[item.record_id] ?? '').trim();
-  if (!text) return 'Alasan penolakan wajib diisi.';
-  if (text.length < 3) return 'Alasan penolakan minimal 3 karakter.';
+  if (!text) return 'Catatan revisi wajib diisi.';
+  if (text.length < 3) return 'Catatan revisi minimal 3 karakter.';
   return null;
 };
 

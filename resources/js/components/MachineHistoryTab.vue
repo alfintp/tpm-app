@@ -5,57 +5,51 @@
         Belum ada riwayat pengerjaan.
       </p>
 
-      <ol v-else class="relative ml-2 space-y-2.5 border-l-2 border-slate-300 pb-1">
+      <ol v-else class="relative ml-2 space-y-2 border-l-2 border-slate-300 pb-1">
         <li v-for="record in records" :key="record.id" class="relative pl-5">
-          <span class="absolute -left-[9px] top-3.5 size-4 rounded-full border-4 border-white bg-brand-brown ring-1 ring-slate-300" aria-hidden="true"></span>
-          <article class="rounded-lg border border-slate-200 bg-white p-3">
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-              <div class="min-w-0">
-                <h3 class="text-sm font-bold text-slate-900">{{ formatDateTime(record.created_at) }}</h3>
-                <dl class="mt-1 space-y-0.5 text-sm text-slate-700">
-                  <div v-if="record.maintenance_date" class="flex gap-1.5"><dt class="text-slate-600">Jadwal:</dt><dd>{{ formatDateTime(record.maintenance_date) }}</dd></div>
-                  <div class="flex gap-1.5"><dt class="text-slate-600">Teknisi:</dt><dd class="font-medium">{{ record.technician?.full_name ?? '-' }}</dd></div>
-                  <div v-if="record.duration_minutes" class="flex flex-wrap gap-1.5">
-                    <dt class="text-slate-600">Durasi:</dt>
-                    <dd class="font-medium">{{ formatDuration(record.duration_minutes) }}
-                      <span v-if="record.start_time || record.end_time" class="font-normal text-slate-600">({{ record.start_time ?? '-' }} sampai {{ record.end_time ?? '-' }})</span>
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-              <div class="flex shrink-0 flex-wrap items-center gap-1.5 sm:flex-col sm:items-end">
+          <span class="absolute -left-[9px] top-3 size-4 rounded-full border-4 border-white bg-brand-brown ring-1 ring-slate-300" aria-hidden="true"></span>
+          <article class="rounded-lg border border-slate-200 bg-white px-3 py-2">
+            <!-- Baris 1: kapan, status -->
+            <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+              <h3 class="text-sm font-bold text-slate-900">{{ formatDateTime(record.created_at) }}</h3>
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span v-if="record.is_unscheduled" class="badge badge-amber">Luar jadwal</span>
+                <span v-if="record.is_late" class="badge badge-red">Terlambat</span>
                 <span class="badge" :class="getRecordApprovalState(record).class">
                   <component :is="getRecordApprovalState(record).icon" class="mr-1 size-3.5" aria-hidden="true" />
                   {{ getRecordApprovalState(record).label }}
                 </span>
-                <span v-if="record.is_unscheduled" class="badge badge-amber">Luar Jadwal</span>
-                <span v-if="record.is_late" class="badge badge-red">Terlambat</span>
-                <p v-if="record.latest_approval?.decided_at" class="w-full text-xs text-slate-600 sm:text-right">{{ formatDateTime(record.latest_approval.decided_at) }}</p>
               </div>
             </div>
 
-            <div class="mt-2">
+            <!-- Baris 2: teknisi, jadwal, durasi dalam satu kalimat pendek -->
+            <p class="mt-0.5 text-sm text-slate-700">
+              <span class="font-medium text-slate-900">{{ record.technician?.full_name ?? '-' }}</span>
+              <template v-if="record.maintenance_date"> &middot; jadwal {{ formatDateTime(record.maintenance_date) }}</template>
+              <template v-if="record.duration_minutes"> &middot; {{ formatDuration(record.duration_minutes) }}<template v-if="record.start_time || record.end_time"> ({{ record.start_time ?? '-' }} sampai {{ record.end_time ?? '-' }})</template></template>
+            </p>
+
+            <!-- Baris 3: tahap approval dan tombol -->
+            <div class="mt-1.5 flex flex-col gap-1.5 sm:flex-row sm:items-center sm:justify-between">
               <ApprovalProgress
                 v-if="getFlowStepsForRecord(record).length > 0"
                 :flow-steps="getFlowStepsForRecord(record)"
                 v-bind="getRecordProgress(record)"
               />
-              <span v-else class="badge badge-amber">Menunggu approval</span>
-            </div>
-
-            <div class="mt-2 flex flex-col gap-2 border-t border-slate-200 pt-2 sm:flex-row sm:items-center sm:justify-between">
-              <p class="min-w-0 text-sm text-slate-700" :class="record.notes ? '' : 'italic text-slate-600'">{{ record.notes || 'Tidak ada catatan.' }}</p>
-              <div class="flex shrink-0 flex-wrap gap-2">
-                <button type="button" class="btn btn-secondary btn-sm" @click="openNotesModal(record)">
+              <span v-else class="badge badge-amber self-start">Menunggu approval</span>
+              <div class="flex shrink-0 flex-wrap gap-1.5">
+                <button type="button" class="btn btn-secondary btn-sm px-3" @click="openNotesModal(record)">
                   <MessageSquare aria-hidden="true" />
-                  Catatan approval
+                  Catatan
                 </button>
-                <button v-if="record.actions?.length > 0" type="button" class="btn btn-secondary btn-sm" @click="openReportModal(record)">
+                <button v-if="record.actions?.length > 0" type="button" class="btn btn-secondary btn-sm px-3" @click="openReportModal(record)">
                   <Eye aria-hidden="true" />
-                  Lihat laporan ({{ record.actions.length }})
+                  Laporan ({{ record.actions.length }})
                 </button>
               </div>
             </div>
+
+            <p v-if="record.notes" class="mt-1 line-clamp-2 text-sm text-slate-700" :title="record.notes">Catatan teknisi: {{ record.notes }}</p>
           </article>
         </li>
       </ol>
@@ -93,7 +87,7 @@
           <li v-for="(action, idx) in filteredActions" :key="idx" class="rounded-lg border border-slate-200 p-3">
             <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <span class="min-w-0 flex-1 text-sm font-semibold text-slate-900">{{ action.component?.name ?? '-' }}</span>
-              <span class="badge capitalize" :class="actionTypeClass(action.action_type)">{{ action.action_type }}</span>
+              <span class="badge capitalize" :class="actionTypeClass(action.action_type)">{{ actionTypeLabel(action.action_type) }}</span>
               <span class="flex items-center gap-1.5 text-sm text-slate-700">
                 {{ action.condition_before_pct ?? '-' }}%
                 <ArrowRight class="size-4 text-slate-600" aria-hidden="true" />
@@ -262,7 +256,7 @@ const actionTabs = computed(() => {
   return [
     { value: 'all',     label: 'Semua',       count: all.length },
     { value: 'replace', label: 'Penggantian', count: replace },
-    { value: 'other',   label: 'Inspeksi',    count: other },
+    { value: 'other',   label: 'Dicek saja',  count: other },
   ];
 });
 
@@ -290,13 +284,18 @@ const loadFlowConfig = async () => {
 
 onMounted(loadFlowConfig);
 
+// Alur yang dipakai laporan ini: snapshot saat dikirim, bila tidak ada baru alur TPM saat ini.
 const getFlowStepsForRecord = (record) => {
-  const reporterRole = record.technician?.role || 'technician';
-  let steps = flowSteps.value.filter(s => s.reporter_role === reporterRole);
-  if (steps.length === 0 && reporterRole !== 'technician') {
-    steps = flowSteps.value.filter(s => s.reporter_role === 'technician');
-  }
-  return steps.sort((a, b) => a.step_order - b.step_order);
+  const pick = (list) => {
+    const role = record.technician?.role;
+    const own = list.filter(s => s.reporter_role === role);
+    if (own.length) return own;
+    const shared = list.filter(s => s.reporter_role === 'default');
+    return shared.length ? shared : list.filter(s => s.reporter_role === 'technician');
+  };
+  const snapshot = Array.isArray(record.approval_flow_snapshot) ? record.approval_flow_snapshot : [];
+  const steps = snapshot.length ? pick(snapshot) : pick(flowSteps.value);
+  return [...steps].sort((a, b) => a.step_order - b.step_order);
 };
 
 const getRecordApprovalState = (record) => {
@@ -304,6 +303,7 @@ const getRecordApprovalState = (record) => {
   const s = progress.status;
   if (s === 'approved') return { label: 'Disetujui', class: 'badge-green', icon: CircleCheck };
   if (s === 'rejected') return { label: 'Ditolak', class: 'badge-red', icon: CircleX };
+  if (s === 'revision') return { label: 'Perlu revisi', class: 'badge-blue', icon: Clock };
   
   const roleLabel = progress.pendingRole ? ` (${progress.pendingRole})` : '';
   return { label: `Menunggu${roleLabel}`, class: 'badge-amber', icon: Clock };
@@ -318,6 +318,13 @@ const getRecordProgress = (record) => {
   }
   if (!latest) {
     return { status: 'pending', currentStep: 1, completedSteps: 0, totalSteps: total, pendingRole: steps[0]?.role };
+  }
+  if (latest.decision === 'revision') {
+    // Belum direvisi: laporan menunggu pelapor. Sudah direvisi: kembali menunggu approver tahap yang sama.
+    if (!latest.resolved_at) {
+      return { status: 'revision', currentStep: latest.step_order, completedSteps: latest.step_order - 1, totalSteps: total, pendingRole: null };
+    }
+    return { status: 'pending', currentStep: latest.step_order, completedSteps: latest.step_order - 1, totalSteps: total, pendingRole: steps[latest.step_order - 1]?.role };
   }
   if (latest.decision === 'rejected') {
     return { status: 'rejected', currentStep: latest.step_order, completedSteps: latest.step_order - 1, totalSteps: total, pendingRole: null };
@@ -336,6 +343,8 @@ const formatDuration = (minutes) => {
   const rem = minutes % 60;
   return rem ? `${h} jam ${rem} menit` : `${h} jam`;
 };
+
+const actionTypeLabel = (type) => ({ replace: 'Ganti', repair: 'Perbaikan', inspect: 'Dicek', clean: 'Pembersihan', lubricate: 'Pelumasan' }[type] ?? type);
 
 const actionTypeClass = (type) => {
   const map = {

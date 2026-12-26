@@ -70,8 +70,8 @@
               <span v-if="item.record?.approval_status === 'pending' && item.record.pending_role" class="text-xs font-medium text-amber-800">
                 Menunggu: {{ item.record.pending_role_display || item.record.pending_role }}
               </span>
-              <div v-if="item.record?.approval_notes && item.record.approval_status === 'rejected'" class="rounded-md border border-red-200 bg-red-50 px-2 py-1.5">
-                <p class="text-xs font-semibold text-red-800">Alasan:</p>
+              <div v-if="item.record?.approval_notes && ['rejected', 'revision', 'revision_expired'].includes(item.record.approval_status)" class="rounded-md border border-red-200 bg-red-50 px-2 py-1.5">
+                <p class="text-xs font-semibold text-red-800">{{ item.record.approval_status === 'rejected' ? 'Alasan:' : 'Catatan revisi:' }}</p>
                 <p class="line-clamp-3 text-xs italic text-red-800">{{ item.record.approval_notes }}</p>
               </div>
               <p v-else-if="item.record?.approval_notes" class="line-clamp-2 text-xs italic text-amber-800 sm:text-right">
@@ -103,7 +103,7 @@
                 class="rounded-sm border px-2 py-0.5 text-xs font-medium"
                 :class="approvalDecisionClass(ap.decision)"
               >
-                {{ ap.step_order }}. {{ ap.role_display || roleLabel(ap.role) }}: {{ ap.decision === 'approved' ? 'Setuju' : ap.decision === 'rejected' ? 'Tolak' : 'Menunggu' }} ({{ ap.approver }})
+                {{ ap.step_order }}. {{ ap.role_display || roleLabel(ap.role) }}: {{ ap.decision === 'approved' ? 'Setuju' : ap.decision === 'rejected' ? 'Tolak' : ap.decision === 'revision' ? 'Revisi' : 'Menunggu' }} ({{ ap.approver }})
               </span>
             </div>
             <button
@@ -178,7 +178,7 @@
         >
           <div class="mb-1.5 flex items-center justify-between gap-2">
             <span class="text-sm font-semibold">Tahap {{ ap.step_order }}: {{ roleLabel(ap.role) }}</span>
-            <span class="badge bg-white/70">{{ ap.decision === 'approved' ? 'Disetujui' : ap.decision === 'rejected' ? 'Ditolak' : 'Menunggu' }}</span>
+            <span class="badge bg-white/70">{{ ap.decision === 'approved' ? 'Disetujui' : ap.decision === 'rejected' ? 'Ditolak' : ap.decision === 'revision' ? 'Revisi' : 'Menunggu' }}</span>
           </div>
           <p class="text-sm"><span class="font-semibold">Approver:</span> {{ ap.approver }}</p>
           <p v-if="ap.decided_at" class="mt-0.5 text-xs">{{ formatDate(ap.decided_at) }}</p>
@@ -256,6 +256,7 @@ const hasApprovalNotes = (approvals) => (approvals ?? []).some(a => a.notes);
 const approvalDecisionClass = (decision) => {
   if (decision === 'approved') return 'bg-emerald-50 border-emerald-200 text-emerald-800';
   if (decision === 'rejected') return 'bg-red-50 border-red-200 text-red-800';
+  if (decision === 'revision') return 'bg-blue-50 border-blue-200 text-blue-800';
   return 'bg-amber-50 border-amber-200 text-amber-800';
 };
 
@@ -314,7 +315,8 @@ const getCondPctClass = (pct) => {
 const approvalStateClass = (record) => {
   const s = record?.approval_status;
   if (s === 'approved') return 'badge-green';
-  if (s === 'rejected') return 'badge-red';
+  if (s === 'rejected' || s === 'revision_expired') return 'badge-red';
+  if (s === 'revision') return 'badge-blue';
   return 'badge-amber';
 };
 
@@ -322,6 +324,8 @@ const approvalStateLabel = (record) => {
   const s = record?.approval_status;
   if (s === 'approved') return 'DISETUJUI';
   if (s === 'rejected') return 'DITOLAK';
+  if (s === 'revision') return 'PERLU REVISI';
+  if (s === 'revision_expired') return 'REVISI TERLEWAT';
   return 'MENUNGGU';
 };
 </script>

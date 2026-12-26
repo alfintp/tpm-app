@@ -216,6 +216,33 @@ class NotificationController extends Controller
             ];
         }
 
+        // 4. Laporan saya yang diminta revisi: tampil mencolok sampai direvisi atau lewat tenggat
+        $revisionRecords = MaintenanceRecord::with(['approvals.approver:id,full_name', 'machine:id,name'])
+            ->where('technician_id', $user->id)
+            ->where('status', 'completed')
+            ->whereHas('approvals', fn ($q) => $q->where('decision', 'revision')->whereNull('resolved_at'))
+            ->get();
+
+        foreach ($revisionRecords as $rec) {
+            $revision = $rec->unresolvedRevision();
+            if (!$revision) continue;
+            $deadline = $rec->revisionDeadline();
+            $expired = now()->greaterThan($deadline);
+            $machineName = $rec->machine?->name ?? 'mesin';
+            $items[] = [
+                'id' => 'dynamic_revision_' . $rec->id,
+                'type' => 'revision',
+                'title' => $expired ? "Revisi laporan {$machineName} terlewat" : "Laporan {$machineName} perlu direvisi",
+                'body' => ($expired
+                    ? 'Tenggat revisi (akhir bulan jadwal) sudah lewat.'
+                    : 'Perbaiki dan kirim ulang sebelum ' . $deadline->translatedFormat('j F Y') . '.')
+                    . ($revision->notes ? " Catatan {$revision->approver?->full_name}: {$revision->notes}" : ''),
+                'link' => '/approvals',
+                'created_at' => ($revision->decided_at ?? now())->toIso8601String(),
+                'is_read' => false,
+            ];
+        }
+
         usort($items, fn($a, $b) => strcmp($b['created_at'], $a['created_at']));
 
         return response()->json([
@@ -259,6 +286,9 @@ class NotificationController extends Controller
         $rejected = $decisions->firstWhere('decision', 'rejected');
         if ($rejected) {
             return ['approval_status' => 'rejected', 'pending_role' => null];
+        }
+        if ($record->unresolvedRevision()) {
+            return ['approval_status' => 'revision', 'pending_role' => null];
         }
 
         $approvedOrders = $decisions->where('decision', 'approved')->pluck('step_order')->sort()->values();

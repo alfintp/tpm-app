@@ -118,7 +118,7 @@
                 <td class="px-3 py-2.5 text-right">{{ u.components_checked ? fmtInt(u.components_checked) : '–' }}</td>
                 <td class="px-3 py-2.5 text-right">{{ fmtPct(u.on_time_rate) }}</td>
                 <td class="px-3 py-2.5 text-right">
-                  <span class="font-semibold text-slate-700">{{ fmtInt(u.approved) }}</span><span class="text-slate-500"> / </span><span :class="u.rejected ? 'font-semibold text-red-600' : ''">{{ fmtInt(u.rejected) }}</span>
+                  <span class="font-semibold text-slate-700">{{ fmtInt(u.approved) }}</span><span class="text-slate-500"> / </span><span :class="u.revisions ? 'font-semibold text-orange-800' : ''">{{ fmtInt(u.revisions) }}</span>
                 </td>
                 <td class="px-3 py-2.5 text-right">{{ fmtMinutes(u.avg_response_min) }}</td>
                 <td class="px-3 py-2.5 text-right">{{ fmtInt(u.logins) }}</td>
@@ -134,7 +134,7 @@
         </div>
 
         <div class="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-          <p>Total = laporan + approve + tolak + aksi lain. Respons = rata-rata waktu dari laporan masuk (atau tahap sebelumnya) sampai diputuskan.</p>
+          <p>Total = laporan + setuju + revisi + aksi lain. Respons = rata-rata waktu dari laporan masuk (atau tahap sebelumnya) sampai diputuskan.</p>
           <button v-if="filteredRows.length > limit" type="button" @click="showAll = !showAll" class="inline-flex min-h-9 cursor-pointer items-center font-bold text-brand-gradation hover:underline pointer-coarse:min-h-11">
             {{ showAll ? 'Tampilkan lebih sedikit' : `Tampilkan semua (${filteredRows.length})` }}
           </button>
@@ -160,7 +160,7 @@ const columns = [
   { key: 'reports_sent', label: 'Laporan', align: 'right' },
   { key: 'components_checked', label: 'Komponen', align: 'right' },
   { key: 'on_time_rate', label: 'Tepat waktu', align: 'right' },
-  { key: 'approved', label: 'Setuju / Tolak', align: 'right' },
+  { key: 'approved', label: 'Setuju / Revisi', align: 'right' },
   { key: 'avg_response_min', label: 'Respons', align: 'right' },
   { key: 'logins', label: 'Login', align: 'right' },
   { key: 'other_actions', label: 'Aksi lain', align: 'right' },

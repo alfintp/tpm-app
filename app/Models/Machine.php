@@ -103,18 +103,10 @@ class Machine extends Model
      */
     public function isOpenForMaintenance()
     {
-        // Check for manual unlock approval — valid for the entire month of approval
-        if ($this->unlock_status === 'approved') {
-            if ($this->unlock_approved_at) {
-                $approvedMonth = $this->unlock_approved_at->format('Y-m');
-                $currentMonth = \Carbon\Carbon::today()->format('Y-m');
-                if ($approvedMonth === $currentMonth) {
-                    return true;
-                }
-            } elseif ($this->unlock_expires_at && $this->unlock_expires_at->isFuture()) {
-                // Fallback for old approvals without unlock_approved_at
-                return true;
-            }
+        // Buka kunci manual berlaku per jadwal dan hanya sampai akhir bulan jadwal itu.
+        \App\Models\MachineUnlockRequest::expireStale();
+        if ($this->unlockRequests()->effectiveApproved()->exists()) {
+            return true;
         }
 
         if ($this->is_locked) {
@@ -169,6 +161,79 @@ class Machine extends Model
             ->whereDate('due_date', '>=', $today->copy()->subDays($lookBackDays))
             ->orderBy('due_date', 'asc')
             ->first();
+    }
+
+    public function unlockRequests()
+    {
+        return $this->hasMany(MachineUnlockRequest::class);
+    }
+
+    /**
+     * Apakah satu jadwal (tanggal jatuh tempo) bisa dilaporkan hari ini: jendela H-x sampai H+y
+     * dari tanggal itu, atau ada pengajuan buka kunci yang disetujui untuk jadwal itu.
+     */
+    public function isPeriodOpen(\Carbon\Carbon|string $periodDate): bool
+    {
+        $due = \Carbon\Carbon::parse($periodDate)->startOfDay();
+        \App\Models\MachineUnlockRequest::expireStale();
+
+        if ($this->unlockRequests()->effectiveApproved()->whereDate('period_date', $due->toDateString())->exists()) {
+            return true;
+        }
+        if ($this->is_locked) {
+            return false;
+        }
+
+        $window = \App\Models\MaintenanceWindowSetting::current();
+        $today = \Carbon\Carbon::today();
+        return $today->between($due->copy()->subDays($window->days_before), $due->copy()->addDays($window->days_after));
+    }
+
+    /** Daftar jadwal yang sedang dibuka manual atau menunggu persetujuan, untuk layar Laporan. */
+    public function unlockPeriods(): array
+    {
+        \App\Models\MachineUnlockRequest::expireStale();
+        $rows = $this->unlockRequests()
+            ->with(['requester:id,full_name', 'approver:id,full_name'])
+            ->whereIn('status', ['pending', 'approved'])
+            ->whereNotNull('period_date')
+            ->where(fn ($q) => $q->whereNull('expires_at')->orWhere('expires_at', '>', now()))
+            ->latest()
+            ->get();
+
+        return $rows->map(fn ($r) => [
+            'id' => $r->id,
+            'status' => $r->status,
+            'period_date' => $r->period_date?->toDateString(),
+            'expires_at' => $r->expires_at,
+            'reason' => $r->reason,
+            'requested_at' => $r->created_at,
+            'requester_name' => $r->requester?->full_name,
+            'approver_name' => $r->approver?->full_name,
+            'approved_at' => $r->approved_at,
+            'approval_notes' => $r->approval_notes,
+        ])->values()->all();
+    }
+
+    /** Menyelaraskan kolom unlock_* lama di tabel machines dengan pengajuan per jadwal (dipakai layar lama). */
+    public function refreshUnlockMirror(): void
+    {
+        \App\Models\MachineUnlockRequest::expireStale();
+        $approved = $this->unlockRequests()->effectiveApproved()->latest('approved_at')->first();
+        $pending = $this->unlockRequests()->where('status', 'pending')->latest()->first();
+
+        if ($approved) {
+            $this->update([
+                'unlock_status' => 'approved',
+                'unlock_expires_at' => $approved->expires_at,
+                'unlock_approved_at' => $approved->approved_at,
+                'unlock_approval_notes' => $approved->approval_notes,
+            ]);
+        } elseif ($pending) {
+            $this->update(['unlock_status' => 'pending', 'unlock_expires_at' => $pending->expires_at]);
+        } elseif (in_array($this->unlock_status, ['pending', 'approved'], true)) {
+            $this->update(['unlock_status' => 'none', 'unlock_expires_at' => null]);
+        }
     }
 
     public function schedules()

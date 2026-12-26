@@ -32,38 +32,39 @@
   </Teleport>
 
   <ModalShell v-if="show" title="Kalender Maintenance" size="full" @close="$emit('close')">
-    <!-- Navigasi bulan + filter -->
-    <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
+    <!-- Bilah atas: bulan, ringkasan beban, kota, tampilkan semua (satu baris) -->
+    <div class="mb-2 flex flex-wrap items-center gap-x-3 gap-y-2">
       <div class="flex items-center gap-1" role="group" aria-label="Pilih bulan">
         <button type="button" class="btn btn-secondary btn-icon" aria-label="Bulan sebelumnya" @click="previousMonth"><ChevronLeft aria-hidden="true" /></button>
-        <h3 class="min-w-40 text-center text-base font-bold text-slate-900" aria-live="polite">{{ currentMonthYear }}</h3>
+        <h3 class="min-w-36 text-center text-base font-bold text-slate-900" aria-live="polite">{{ currentMonthYear }}</h3>
         <button type="button" class="btn btn-secondary btn-icon" aria-label="Bulan berikutnya" @click="nextMonth"><ChevronRight aria-hidden="true" /></button>
       </div>
-      <div v-if="hasBothCities" class="w-44">
-        <label for="cal-kota" class="field-label">Kota</label>
-        <select id="cal-kota" v-model="filterKota" class="field">
-          <option value="">Semua kota</option>
-          <option value="pasuruan">Pasuruan</option>
-          <option value="sby">Surabaya</option>
-        </select>
+      <p class="text-sm text-slate-800" role="status">{{ monthSummary }}</p>
+      <div class="ml-auto flex items-center gap-3">
+        <div v-if="hasBothCities">
+          <label for="cal-kota" class="sr-only">Kota</label>
+          <select id="cal-kota" v-model="filterKota" class="field w-40">
+            <option value="">Semua kota</option>
+            <option value="pasuruan">Pasuruan</option>
+            <option value="sby">Surabaya</option>
+          </select>
+        </div>
+        <button type="button" role="switch" :aria-checked="showAll" class="hidden min-h-10 items-center gap-2 select-none lg:flex" @click="showAll = !showAll">
+          <span class="text-sm font-medium text-slate-900">Tampilkan semua mesin</span>
+          <span class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors" :class="showAll ? 'bg-brand-brown' : 'bg-slate-500'" aria-hidden="true">
+            <span class="inline-block size-4 rounded-full bg-white transition-transform" :class="showAll ? 'translate-x-[18px]' : 'translate-x-0.5'"></span>
+          </span>
+        </button>
       </div>
     </div>
 
     <!-- Keterangan -->
-    <ul class="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-800" aria-label="Keterangan status">
+    <ul class="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-800" aria-label="Keterangan status">
       <li v-for="s in legend" :key="s.key" class="flex items-center gap-1.5">
         <component :is="s.icon" class="size-4" :class="s.iconClass" aria-hidden="true" />{{ s.label }}
       </li>
       <li class="flex items-center gap-1.5"><span class="size-3 rounded-sm border border-rose-300 bg-rose-100" aria-hidden="true"></span>Libur / Minggu</li>
       <li v-if="holidayLoading" class="text-slate-700" role="status">Memuat hari libur...</li>
-      <li class="ml-auto hidden lg:block">
-        <button type="button" role="switch" :aria-checked="showAll" class="flex min-h-10 items-center gap-2 select-none" @click="showAll = !showAll">
-          <span class="font-medium">Tampilkan semua mesin</span>
-          <span class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors" :class="showAll ? 'bg-brand-brown' : 'bg-slate-500'" aria-hidden="true">
-            <span class="inline-block size-4 rounded-full bg-white transition-transform" :class="showAll ? 'translate-x-[18px]' : 'translate-x-0.5'"></span>
-          </span>
-        </button>
-      </li>
     </ul>
 
     <!-- HP dan tablet: kisi titik + daftar -->
@@ -76,7 +77,7 @@
           v-for="day in calendarDays" :key="day.date"
           type="button"
           :class="getCalendarDayClass(day)"
-          class="min-h-14 rounded-md border p-1 text-left sm:min-h-20 sm:p-1.5"
+          class="min-h-14 rounded-md border p-1 text-left sm:min-h-16 sm:p-1.5"
           :aria-label="dayAriaLabel(day)"
           @click="openDayModal(day)"
         >
@@ -116,9 +117,12 @@
         <div
           v-for="day in calendarDays" :key="day.date"
           :class="getCalendarDayClass(day)"
-          class="min-h-28 rounded-md border p-1.5 xl:min-h-32"
+          class="min-h-24 rounded-md border p-1.5"
         >
-          <div class="mb-0.5 text-sm font-medium" :class="(day.isSunday || day.isHolidayDay) && day.isCurrentMonth ? 'font-bold text-rose-800' : ''">{{ day.dayNumber }}</div>
+          <div class="mb-0.5 flex items-center justify-between gap-1">
+            <span class="text-sm font-medium" :class="(day.isSunday || day.isHolidayDay) && day.isCurrentMonth ? 'font-bold text-rose-800' : ''">{{ day.dayNumber }}</span>
+            <span v-if="day.machines.length > 0 && day.isCurrentMonth" class="text-xs font-semibold text-slate-700" :aria-label="day.machines.length + ' mesin'">{{ day.machines.length }} mesin</span>
+          </div>
           <div v-if="day.holidayName && day.isCurrentMonth" class="mb-1 line-clamp-1 text-xs font-medium text-rose-800">{{ day.holidayName }}</div>
           <div v-if="day.machines.length > 0" class="space-y-0.5">
             <button
@@ -151,7 +155,7 @@ import axios from 'axios';
 import { useAuth } from '../composables/useAuth.js';
 import { getMonthlyPeriods } from '../composables/useSchedulePeriods.js';
 import ModalShell from './ModalShell.vue';
-import { ChevronLeft, ChevronRight, CircleCheck, CircleDot, TriangleAlert, Clock } from 'lucide-vue-next';
+import { ChevronLeft, ChevronRight, CircleCheck, TriangleAlert, Clock } from 'lucide-vue-next';
 
 const props = defineProps({
   show:     { type: Boolean, required: true },
@@ -217,7 +221,7 @@ const filteredMachines = computed(() => {
 // ── Holiday data ──────────────────────────────────────────────────────────────
 // Stored as plain reactive object { 'YYYY-MM-DD': description } for Vue reactivity
 const holidayMap   = ref({}); // { 'YYYY-MM-DD': 'Nama Hari Libur' }
-const fetchedYears = ref({}); // { 'YYYY': true } — tracks which years are loaded
+const fetchedYears = ref({}); // { 'YYYY': true }, tracks which years are loaded
 const holidayLoading = ref(false);
 
 const fetchHolidays = async (year) => {
@@ -384,8 +388,6 @@ const getMachinesForDate = (date, viewYear, viewMonth) => {
 
       if (checkedCount >= totalComponents) {
         result.push({ id: machine.id, name: machine.name, kota: machine.kota, status: 'completed' });
-      } else if (checkedCount > 0) {
-        result.push({ id: machine.id, name: machine.name, kota: machine.kota, status: 'partial' });
       } else {
         result.push({ id: machine.id, name: machine.name, kota: machine.kota, status: targetTime < todayTime ? 'overdue' : 'pending' });
       }
@@ -425,6 +427,15 @@ const calendarDays = computed(() => {
   });
 });
 
+// Ringkasan beban bulan yang sedang dilihat: dipakai untuk menilai pemerataan jadwal.
+const monthSummary = computed(() => {
+  const workDays = calendarDays.value.filter(d => d.isCurrentMonth && !d.isSunday && !d.isHolidayDay);
+  const counts = workDays.map(d => d.machines.length);
+  const total = counts.reduce((a, b) => a + b, 0);
+  if (total === 0) return 'Tidak ada jadwal bulan ini';
+  return `${total} jadwal, ${Math.min(...counts)} sampai ${Math.max(...counts)} per hari kerja`;
+});
+
 const calendarDaysWithMachines = computed(() =>
   calendarDays.value.filter(d => d.machines.length > 0).slice(0, 7)
 );
@@ -437,12 +448,11 @@ const getCalendarDayClass = (day) => {
 };
 
 // Status ditandai teks dan ikon, bukan hanya warna.
-const statusLabel = (status) => ({ completed: 'Selesai', partial: 'Sebagian', overdue: 'Terlambat', pending: 'Belum dicek' }[status] ?? '');
-const statusIcon = (status) => ({ completed: CircleCheck, partial: CircleDot, overdue: TriangleAlert, pending: Clock }[status] ?? Clock);
+const statusLabel = (status) => ({ completed: 'Selesai', overdue: 'Terlambat', pending: 'Belum dicek' }[status] ?? '');
+const statusIcon = (status) => ({ completed: CircleCheck, overdue: TriangleAlert, pending: Clock }[status] ?? Clock);
 
 const legend = [
   { key: 'completed', label: 'Selesai', icon: CircleCheck, iconClass: 'text-emerald-700' },
-  { key: 'partial', label: 'Sebagian', icon: CircleDot, iconClass: 'text-amber-700' },
   { key: 'pending', label: 'Belum dicek', icon: Clock, iconClass: 'text-blue-700' },
   { key: 'overdue', label: 'Terlambat', icon: TriangleAlert, iconClass: 'text-red-700' },
 ];
@@ -454,14 +464,12 @@ const dayAriaLabel = (day) => {
 
 const getMachineBadgeClass = (status) => ({
   completed: 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100',
-  partial:   'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100',
   overdue:   'border-red-200 bg-red-50 text-red-800 hover:bg-red-100',
   pending:   'border-blue-200 bg-blue-50 text-blue-800 hover:bg-blue-100',
 }[status] ?? 'border-slate-200 bg-slate-50 text-slate-800');
 
 const getMachineDotClass = (status) => ({
   completed: 'bg-emerald-700',
-  partial:   'bg-amber-700',
   overdue:   'bg-red-700',
   pending:   'bg-blue-700',
 }[status] ?? 'bg-slate-600');

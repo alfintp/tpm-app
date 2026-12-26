@@ -189,44 +189,41 @@ class DashboardInsights
     }
 
     /**
-     * Kepatuhan untuk periode yang dipilih (bulan atau minggu), plus tren 6 bulan
-     * yang berakhir di bulan periode itu dan pembanding periode sebelumnya.
+     * Tren kepatuhan jadwal per bulan untuk rentang bulan yang dipilih (maksimal 12 bulan).
+     * Satu ukuran saja: jadwal yang jatuh tempo, terisi tepat waktu, terisi terlambat, atau belum diisi.
+     * Jadwal yang belum jatuh tempo ("akan datang") dilaporkan terpisah dan tidak masuk persentase.
      */
-    public function complianceTrend(?string $city, int $months, array $period): array
+    public function scheduleTrend(?string $city, string $fromYm, string $toYm): array
     {
-        $anchor = Carbon::parse($period['start'], self::TZ)->startOfMonth();
-        $first = $anchor->copy()->subMonthsNoOverflow($months - 1);
-        $trendRows = $this->outcomes($first->toDateString(), $anchor->copy()->endOfMonth()->toDateString(), $city);
+        $first = Carbon::createFromFormat('Y-m-d', $fromYm . '-01', self::TZ)->startOfMonth();
+        $last = Carbon::createFromFormat('Y-m-d', $toYm . '-01', self::TZ)->startOfMonth();
+        if ($first->gt($last)) {
+            $first = $last->copy();
+        }
+        if ($first->diffInMonths($last) > 11) {
+            $first = $last->copy()->subMonthsNoOverflow(11);
+        }
+
+        $rows = $this->outcomes($first->toDateString(), $last->copy()->endOfMonth()->toDateString(), $city);
 
         $list = [];
-        for ($i = 0; $i < $months; $i++) {
-            $m = $first->copy()->addMonthsNoOverflow($i);
+        for ($m = $first->copy(); $m->lte($last); $m->addMonthNoOverflow()) {
             $key = $m->format('Y-m');
-            $list[] = ['key' => $key, 'label' => self::MONTHS_SHORT[$m->month - 1], 'full_label' => self::MONTHS[$m->month - 1] . ' ' . $m->year]
-                + $this->outcomeTotals($trendRows->filter(fn ($r) => $r->ym === $key));
+            $totals = $this->outcomeTotals($rows->filter(fn ($r) => $r->ym === $key));
+            $list[] = [
+                'key' => $key,
+                'label' => self::MONTHS_SHORT[$m->month - 1],
+                'year' => $m->year,
+                'full_label' => self::MONTHS[$m->month - 1] . ' ' . $m->year,
+            ] + $totals;
         }
 
-        $rangeRows = $this->outcomes($period['start'], $period['end'], $city);
-        $current = ['label' => $period['label'], 'full_label' => $period['label']] + $this->outcomeTotals($rangeRows);
-
-        $prev = $this->period($period['type'], $period['prev_date']);
-        $previous = ['label' => $prev['label'], 'full_label' => $prev['label']]
-            + $this->outcomeTotals($this->outcomes($prev['start'], $prev['end'], $city));
-
-        $sum = $this->outcomeTotals($trendRows);
-
-        $byKota = [];
-        foreach ($rangeRows->groupBy('kota') as $kota => $group) {
-            $byKota[] = ['kota' => $kota] + $this->outcomeTotals($group);
-        }
+        $sum = $this->outcomeTotals($rows);
 
         return [
-            'period' => $period,
+            'range' => ['from' => $first->format('Y-m'), 'to' => $last->format('Y-m')],
             'months' => $list,
-            'current' => $current,
-            'previous' => $previous,
-            'average' => ['on_time_rate' => $sum['on_time_rate'], 'done_rate' => $sum['done_rate'], 'months' => $months],
-            'by_kota' => $byKota,
+            'total' => $sum,
             'generated_at' => now()->toIso8601String(),
         ];
     }
@@ -344,10 +341,10 @@ class DashboardInsights
             ->leftJoin('approvals as p', function ($j) {
                 $j->on('p.record_id', '=', 'a.record_id')->whereRaw('p.step_order = a.step_order - 1');
             })
-            ->whereIn('a.decision', ['approved', 'rejected'])
+            ->whereIn('a.decision', ['approved', 'revision', 'rejected'])
             ->whereBetween('a.decided_at', [$from, $to])
             ->groupBy('a.approver_id')
-            ->selectRaw("a.approver_id, SUM(a.decision = 'approved') as approved, SUM(a.decision = 'rejected') as rejected,
+            ->selectRaw("a.approver_id, SUM(a.decision = 'approved') as approved, SUM(a.decision IN ('revision', 'rejected')) as revisions,
                          AVG(GREATEST(TIMESTAMPDIFF(MINUTE, COALESCE(p.decided_at, r.created_at), a.decided_at), 0)) as avg_response")
             ->get()->keyBy('approver_id');
 
@@ -374,7 +371,7 @@ class DashboardInsights
 
             $sent = (int) ($r->sent ?? 0);
             $approved = (int) ($d->approved ?? 0);
-            $rejected = (int) ($d->rejected ?? 0);
+            $revisions = (int) ($d->revisions ?? 0);
             $other = (int) ($l->other_actions ?? 0);
             $logins = (int) ($l->logins ?? 0);
             $last = $lastLogin[$u->id] ?? null;
@@ -393,11 +390,11 @@ class DashboardInsights
                 'components_checked' => (int) ($a->checked ?? 0),
                 'components_replaced' => (int) ($a->replaced ?? 0),
                 'approved' => $approved,
-                'rejected' => $rejected,
+                'revisions' => $revisions,
                 'avg_response_min' => $d && $d->avg_response !== null ? (int) round($d->avg_response) : null,
                 'logins' => $logins,
                 'other_actions' => $other,
-                'total_actions' => $sent + $approved + $rejected + $other,
+                'total_actions' => $sent + $approved + $revisions + $other,
                 'last_login_at' => $last ? Carbon::parse($last, 'UTC')->toIso8601String() : null,
             ];
         })->sortByDesc('total_actions')->values();
@@ -408,7 +405,7 @@ class DashboardInsights
         $prevStart = Carbon::parse($period['start'])->subDays($len)->toDateString();
         [$pFrom, $pTo] = $this->utcRange($prevStart, $prevEnd);
         $prevReports = DB::table('maintenance_records')->where('status', 'completed')->whereBetween('created_at', [$pFrom, $pTo])->count();
-        $prevDecisions = DB::table('approvals')->whereIn('decision', ['approved', 'rejected'])->whereBetween('decided_at', [$pFrom, $pTo])->count();
+        $prevDecisions = DB::table('approvals')->whereIn('decision', ['approved', 'revision', 'rejected'])->whereBetween('decided_at', [$pFrom, $pTo])->count();
 
         return [
             'period' => $period,
@@ -416,7 +413,7 @@ class DashboardInsights
                 'users' => $rows->count(),
                 'active_users' => $rows->where('total_actions', '>', 0)->count() + $rows->where('total_actions', 0)->where('logins', '>', 0)->count(),
                 'reports' => $rows->sum('reports_sent'),
-                'decisions' => $rows->sum('approved') + $rows->sum('rejected'),
+                'decisions' => $rows->sum('approved') + $rows->sum('revisions'),
                 'logins' => $rows->sum('logins'),
                 'prev_reports' => $prevReports,
                 'prev_decisions' => $prevDecisions,
@@ -441,7 +438,7 @@ class DashboardInsights
             ->pluck('n', 'd');
 
         $decisions = DB::table('approvals')
-            ->whereIn('decision', ['approved', 'rejected'])->whereBetween('decided_at', [$from, $to])
+            ->whereIn('decision', ['approved', 'revision', 'rejected'])->whereBetween('decided_at', [$from, $to])
             ->groupByRaw("DATE(DATE_ADD(decided_at, INTERVAL {$offset} HOUR))")
             ->selectRaw("DATE(DATE_ADD(decided_at, INTERVAL {$offset} HOUR)) as d, COUNT(*) as n")
             ->pluck('n', 'd');
@@ -461,7 +458,7 @@ class DashboardInsights
     }
 
     // ─────────────────────────────────────────────────────────────────────────
-    // Rekap (mingguan / bulanan) — fokus pada MESIN: sudah dicek penuh, sebagian, atau belum
+    // Rekap (mingguan / bulanan): jadwal, approval, teknisi, stok
     // ─────────────────────────────────────────────────────────────────────────
 
     /**
@@ -475,70 +472,16 @@ class DashboardInsights
         $dateTo = $end . ' 23:59:59';
         [$utcFrom, $utcTo] = $this->utcRange($start, $end);
 
-        // ── Populasi mesin: dijadwalkan di periode ini ATAU sudah dicek di periode ini ──
-        $machines = DB::table('machines')->where('status', '!=', 'inactive')
-            ->when($city, fn ($q) => $q->where('kota', $city))
-            ->orderBy('name')->get(['id', 'name', 'kota']);
-
-        $componentTotals = DB::table('machine_components as c')
-            ->join('machines as m', 'm.id', '=', 'c.machine_id')
-            ->where('m.status', '!=', 'inactive')
-            ->when($city, fn ($q) => $q->where('m.kota', $city))
-            ->groupBy('c.machine_id')
-            ->selectRaw('c.machine_id, COUNT(*) as n')
-            ->pluck('n', 'machine_id');
-
-        $scheduled = DB::table('schedule_occurrences as o')
-            ->join('maintenance_schedules as s', 's.id', '=', 'o.schedule_id')
-            ->join('machines as m', 'm.id', '=', 'o.machine_id')
-            ->where('s.is_active', 1)->where('m.status', '!=', 'inactive')
-            ->whereBetween('o.due_date', [$start, $end])
-            ->when($city, fn ($q) => $q->where('m.kota', $city))
-            ->distinct()->pluck('o.machine_id')->flip();
-
-        // Komponen unik yang dicek per mesin (laporan ditolak tidak dihitung)
-        $checked = DB::table('maintenance_actions as a')
-            ->join('maintenance_records as r', 'r.id', '=', 'a.record_id')
-            ->join('machines as m', 'm.id', '=', 'r.machine_id')
-            ->where('r.status', 'completed')
-            ->whereBetween('r.maintenance_date', [$dateFrom, $dateTo])
-            ->whereNotExists($this->rejectedRecordFilter())
-            ->when($city, fn ($q) => $q->where('m.kota', $city))
-            ->groupBy('r.machine_id')
-            ->selectRaw('r.machine_id, COUNT(DISTINCT a.machine_component_id) as n')
-            ->pluck('n', 'machine_id');
-
-        $buckets = fn () => ['total' => 0, 'complete' => 0, 'partial' => 0, 'none' => 0];
-        $byKota = ['sby' => ['kota' => 'sby'] + $buckets(), 'pasuruan' => ['kota' => 'pasuruan'] + $buckets()];
-        $status = $buckets();
-        $partialList = [];
-        $noneList = [];
-        $componentsChecked = 0;
-
-        foreach ($machines as $m) {
-            $c = (int) ($checked[$m->id] ?? 0);
-            if (!$scheduled->has($m->id) && $c === 0) {
-                continue; // tidak dijadwalkan dan tidak dicek → tidak masuk hitungan
-            }
-            $t = (int) ($componentTotals[$m->id] ?? 0);
-            $key = $t > 0 && $c >= $t ? 'complete' : ($c > 0 ? 'partial' : 'none');
-
-            $componentsChecked += $c;
-            $status['total']++;
-            $status[$key]++;
-            if (isset($byKota[$m->kota])) {
-                $byKota[$m->kota]['total']++;
-                $byKota[$m->kota][$key]++;
-            }
-            $row = ['name' => $m->name, 'kota' => $m->kota, 'checked' => $c, 'total' => $t];
-            if ($key === 'partial') $partialList[] = $row;
-            if ($key === 'none') $noneList[] = $row;
+        // ── Jadwal: satu ukuran untuk seluruh rekap ──
+        $rows = $this->outcomes($start, $end, $city);
+        $schedule = $this->outcomeTotals($rows);
+        $byKota = [];
+        foreach ($rows->groupBy('kota') as $kota => $group) {
+            $byKota[] = ['kota' => $kota] + $this->outcomeTotals($group);
         }
+        $missed = $this->missedSchedules($start, $end, $city);
 
-        // ── Kepatuhan jadwal (sama dengan kartu Kepatuhan) ──
-        $schedule = $this->outcomeTotals($this->outcomes($start, $end, $city));
-
-        // ── Tahap approval laporan (per laporan, 3 tahap bila alur default) ──
+        // ── Tahap approval laporan yang dibuat dalam periode ──
         $approval = $this->approvalStatus($start, $end, $city);
 
         // ── Keputusan approver dalam periode (berdasarkan waktu keputusan) ──
@@ -546,30 +489,29 @@ class DashboardInsights
             ->join('users as u', 'u.id', '=', 'a.approver_id')
             ->join('maintenance_records as r', 'r.id', '=', 'a.record_id')
             ->join('machines as m', 'm.id', '=', 'r.machine_id')
-            ->whereIn('a.decision', ['approved', 'rejected'])
+            ->whereIn('a.decision', ['approved', 'revision', 'rejected'])
             ->whereBetween('a.decided_at', [$utcFrom, $utcTo])
             ->when($city, fn ($q) => $q->where('m.kota', $city))
             ->groupBy('a.approver_id', 'u.full_name')
             ->orderByRaw("SUM(a.decision = 'approved') DESC")
-            ->selectRaw("u.full_name as name, SUM(a.decision = 'approved') as approved, SUM(a.decision = 'rejected') as rejected")
+            ->selectRaw("u.full_name as name, SUM(a.decision = 'approved') as approved, SUM(a.decision IN ('revision', 'rejected')) as revisions")
             ->get()
-            ->map(fn ($r) => ['name' => $r->name, 'approved' => (int) $r->approved, 'rejected' => (int) $r->rejected]);
+            ->map(fn ($r) => ['name' => $r->name, 'approved' => (int) $r->approved, 'revisions' => (int) $r->revisions]);
 
-        // ── Kinerja teknisi: mesin & komponen yang dicek ──
+        // ── Kinerja teknisi: laporan yang dikirim dan mesin yang dikerjakan ──
         $technicians = DB::table('maintenance_records as r')
             ->join('machines as m', 'm.id', '=', 'r.machine_id')
             ->join('users as u', 'u.id', '=', 'r.technician_id')
-            ->leftJoin('maintenance_actions as a', 'a.record_id', '=', 'r.id')
             ->where('r.status', 'completed')
             ->whereBetween('r.maintenance_date', [$dateFrom, $dateTo])
             ->whereNotExists($this->rejectedRecordFilter())
             ->when($city, fn ($q) => $q->where('m.kota', $city))
             ->groupBy('r.technician_id', 'u.full_name')
-            ->orderByRaw('COUNT(a.id) DESC')
+            ->orderByRaw('COUNT(DISTINCT r.id) DESC')
             ->limit(10)
-            ->selectRaw('u.full_name as name, COUNT(DISTINCT r.machine_id) as machines, COUNT(a.id) as components')
+            ->selectRaw('u.full_name as name, COUNT(DISTINCT r.id) as reports, COUNT(DISTINCT r.machine_id) as machines')
             ->get()
-            ->map(fn ($r) => ['name' => $r->name, 'machines' => (int) $r->machines, 'components' => (int) $r->components]);
+            ->map(fn ($r) => ['name' => $r->name, 'reports' => (int) $r->reports, 'machines' => (int) $r->machines]);
 
         // ── Stok ──
         $stockUsage = DB::table('stock_usages as u')->join('machines as m', 'm.id', '=', 'u.machine_id')
@@ -583,23 +525,11 @@ class DashboardInsights
         return [
             'period' => $period,
             'scope' => $city ?? 'both',
-            'summary' => [
-                'machines_total' => $status['total'],
-                'complete' => $status['complete'],
-                'partial' => $status['partial'],
-                'none' => $status['none'],
-                'components_checked' => $componentsChecked,
-                'approved' => $approval['approved'],
-                'in_progress' => $approval['in_progress'],
-                'waiting' => $approval['waiting'],
-                'rejected' => $approval['rejected'],
-            ],
-            'machine_by_kota' => array_values($byKota),
-            'machines_partial' => $partialList,
-            'machines_none' => $noneList,
-            'approval_stages' => $approval['stages'],
-            'approvers' => $approvers,
             'schedule' => $schedule,
+            'schedule_by_kota' => $byKota,
+            'missed' => $missed,
+            'approval' => $approval,
+            'approvers' => $approvers,
             'technicians' => $technicians,
             'stock' => [
                 'used_qty' => (int) $stockTotals->qty,
@@ -612,16 +542,58 @@ class DashboardInsights
     }
 
     /**
-     * Status approval laporan yang dibuat dalam periode.
-     *  - ditolak: ada keputusan rejected
-     *  - disetujui: semua tahap approved
-     *  - sisanya: sedang diproses / menunggu, dihitung per tahap yang sedang ditunggu
+     * Jadwal yang sudah jatuh tempo di periode ini dan belum punya laporan.
+     * Diurutkan dari yang paling lama terlewat; daftar dibatasi, jumlah sebenarnya ada di 'total'.
+     */
+    private function missedSchedules(string $start, string $end, ?string $city, int $limit = 100): array
+    {
+        $today = Carbon::now(self::TZ)->startOfDay();
+
+        $reported = DB::table('maintenance_records as r')
+            ->where('r.status', 'completed')
+            ->where('r.is_unscheduled', 0)
+            ->whereBetween('r.scheduled_period_date', [$start, $end])
+            ->whereNotExists($this->rejectedRecordFilter())
+            ->select('r.schedule_id', 'r.scheduled_period_date')
+            ->distinct();
+
+        $query = DB::table('schedule_occurrences as o')
+            ->join('machines as m', 'm.id', '=', 'o.machine_id')
+            ->join('maintenance_schedules as s', 's.id', '=', 'o.schedule_id')
+            ->leftJoinSub($reported, 'd', fn ($j) => $j->on('d.schedule_id', '=', 'o.schedule_id')->on('d.scheduled_period_date', '=', 'o.due_date'))
+            ->where('s.is_active', 1)
+            ->where('m.status', '!=', 'inactive')
+            ->whereBetween('o.due_date', [$start, $end])
+            ->where('o.due_date', '<', $today->toDateString())
+            ->whereNull('d.schedule_id')
+            ->when($city, fn ($q) => $q->where('m.kota', $city));
+
+        $total = (clone $query)->count();
+        $items = $query->orderBy('o.due_date')->orderBy('m.name')->limit($limit)
+            ->get(['m.name', 'm.kota', 'o.due_date'])
+            ->map(fn ($r) => [
+                'name' => $r->name,
+                'kota' => $r->kota,
+                'due_date' => $r->due_date,
+                'days_late' => (int) Carbon::parse($r->due_date, self::TZ)->startOfDay()->diffInDays($today),
+            ])->all();
+
+        return ['total' => $total, 'items' => $items];
+    }
+
+    /**
+     * Posisi approval tiap laporan yang dibuat dalam periode.
+     *  - revision: approver meminta revisi dan pembuat laporan belum menyelesaikannya
+     *  - revision_expired: permintaan revisi lewat batas (akhir bulan jadwal)
+     *  - rejected: penolakan lama (sebelum ada revisi), hanya muncul di data lama
+     *  - approved: semua tahap disetujui
+     *  - sisanya menunggu tahap berikutnya, dihitung per role approver
      *
      * Tahap diambil dari snapshot alur saat laporan dibuat (fallback ke alur aktif).
      */
     private function approvalStatus(string $start, string $end, ?string $city): array
     {
-        $out = ['approved' => 0, 'in_progress' => 0, 'waiting' => 0, 'rejected' => 0, 'stages' => []];
+        $out = ['approved' => 0, 'in_progress' => 0, 'waiting' => 0, 'revision' => 0, 'revision_expired' => 0, 'rejected' => 0, 'stages' => []];
 
         $recs = DB::table('maintenance_records as r')
             ->join('machines as m', 'm.id', '=', 'r.machine_id')
@@ -629,7 +601,7 @@ class DashboardInsights
             ->where('r.status', 'completed')
             ->whereBetween('r.maintenance_date', [$start . ' 00:00:00', $end . ' 23:59:59'])
             ->when($city, fn ($q) => $q->where('m.kota', $city))
-            ->get(['r.id', 'u.role as tech_role', 'r.approval_flow_snapshot']);
+            ->get(['r.id', 'u.role as tech_role', 'r.approval_flow_snapshot', 'r.scheduled_period_date', 'r.maintenance_date']);
 
         if ($recs->isEmpty()) {
             return $out;
@@ -642,18 +614,29 @@ class DashboardInsights
             ->whereBetween('r.maintenance_date', [$start . ' 00:00:00', $end . ' 23:59:59'])
             ->when($city, fn ($q) => $q->where('m.kota', $city))
             ->groupBy('a.record_id')
-            ->selectRaw("a.record_id, SUM(a.decision = 'approved') as ok, SUM(a.decision = 'rejected') as rej")
+            ->selectRaw("a.record_id,
+                COUNT(DISTINCT CASE WHEN a.decision = 'approved' THEN a.step_order END) as ok,
+                SUM(a.decision = 'rejected') as rej,
+                SUM(a.decision = 'revision' AND a.resolved_at IS NULL) as open_rev")
             ->get()->keyBy('record_id');
 
         $roleNames = DB::table('roles')->pluck('display_name', 'name');
         $flow = DB::table('approval_flow_steps')->where('is_active', 1)
             ->orderBy('step_order')->get(['reporter_role', 'role'])->groupBy('reporter_role');
 
+        $now = Carbon::now(self::TZ);
         $stageCounts = [];
         foreach ($recs as $rec) {
             $d = $decisions[$rec->id] ?? null;
+
             if ($d && (int) $d->rej > 0) {
                 $out['rejected']++;
+                continue;
+            }
+            if ($d && (int) $d->open_rev > 0) {
+                $base = $rec->scheduled_period_date ?: $rec->maintenance_date;
+                $deadline = Carbon::parse($base, self::TZ)->endOfMonth();
+                $out[$now->gt($deadline) ? 'revision_expired' : 'revision']++;
                 continue;
             }
 
@@ -701,119 +684,5 @@ class DashboardInsights
 
         $rows = $flow->get($reporterRole) ?? $flow->get('default') ?? collect();
         return $rows->pluck('role')->all();
-    }
-
-    /**
-     * Kepatuhan per MESIN per bulan, 6 bulan berakhir di bulan ini.
-     *  - selesai : semua komponen mesin sudah dicek di bulan itu
-     *  - sebagian: sebagian komponen sudah dicek
-     *  - belum   : belum ada komponen yang dicek
-     * Populasi = mesin yang dijadwalkan di bulan itu, ditambah mesin yang sudah dicek bulan itu.
-     * Laporan yang ditolak tidak dihitung. Jumlah query konstan (4), tidak per mesin.
-     */
-    public function machineCompliance(?string $city, int $months = 6): array
-    {
-        $anchor = Carbon::now(self::TZ)->startOfMonth();
-        $first = $anchor->copy()->subMonthsNoOverflow($months - 1);
-        $from = $first->toDateString();
-        $to = $anchor->copy()->endOfMonth()->toDateString();
-
-        $machineKota = DB::table('machines')->where('status', '!=', 'inactive')
-            ->when($city, fn ($q) => $q->where('kota', $city))
-            ->pluck('kota', 'id');
-
-        $componentTotals = DB::table('machine_components as c')
-            ->join('machines as m', 'm.id', '=', 'c.machine_id')
-            ->where('m.status', '!=', 'inactive')
-            ->when($city, fn ($q) => $q->where('m.kota', $city))
-            ->groupBy('c.machine_id')
-            ->selectRaw('c.machine_id, COUNT(*) as n')
-            ->pluck('n', 'machine_id');
-
-        // Mesin yang dijadwalkan per bulan (jadwal aktif)
-        $scheduled = DB::table('schedule_occurrences as o')
-            ->join('maintenance_schedules as s', 's.id', '=', 'o.schedule_id')
-            ->join('machines as m', 'm.id', '=', 'o.machine_id')
-            ->where('s.is_active', 1)->where('m.status', '!=', 'inactive')
-            ->whereBetween('o.due_date', [$from, $to])
-            ->when($city, fn ($q) => $q->where('m.kota', $city))
-            ->groupByRaw("DATE_FORMAT(o.due_date, '%Y-%m'), o.machine_id")
-            ->selectRaw("DATE_FORMAT(o.due_date, '%Y-%m') as ym, o.machine_id")
-            ->get();
-
-        // Komponen unik yang dicek per mesin per bulan (laporan ditolak tidak dihitung)
-        $checked = DB::table('maintenance_actions as a')
-            ->join('maintenance_records as r', 'r.id', '=', 'a.record_id')
-            ->join('machines as m', 'm.id', '=', 'r.machine_id')
-            ->where('r.status', 'completed')
-            ->whereBetween('r.maintenance_date', [$from . ' 00:00:00', $to . ' 23:59:59'])
-            ->whereNotExists($this->rejectedRecordFilter())
-            ->when($city, fn ($q) => $q->where('m.kota', $city))
-            ->groupByRaw("DATE_FORMAT(r.maintenance_date, '%Y-%m'), r.machine_id")
-            ->selectRaw("DATE_FORMAT(r.maintenance_date, '%Y-%m') as ym, r.machine_id, COUNT(DISTINCT a.machine_component_id) as n")
-            ->get();
-
-        $schedMap = [];
-        foreach ($scheduled as $row) {
-            $schedMap[$row->ym][$row->machine_id] = true;
-        }
-        $checkedMap = [];
-        foreach ($checked as $row) {
-            $checkedMap[$row->ym][$row->machine_id] = (int) $row->n;
-        }
-
-        $list = [];
-        $sumComplete = 0;
-        $sumTotal = 0;
-        for ($i = 0; $i < $months; $i++) {
-            $m = $first->copy()->addMonthsNoOverflow($i);
-            $key = $m->format('Y-m');
-
-            $ids = collect(array_keys($schedMap[$key] ?? []))
-                ->merge(array_keys($checkedMap[$key] ?? []))
-                ->unique()
-                ->filter(fn ($id) => $machineKota->has($id));
-
-            $complete = 0;
-            $partial = 0;
-            $none = 0;
-            foreach ($ids as $id) {
-                $c = $checkedMap[$key][$id] ?? 0;
-                $t = (int) ($componentTotals[$id] ?? 0);
-                if ($t > 0 && $c >= $t) {
-                    $complete++;
-                } elseif ($c > 0) {
-                    $partial++;
-                } else {
-                    $none++;
-                }
-            }
-
-            $total = $complete + $partial + $none;
-            $sumComplete += $complete;
-            $sumTotal += $total;
-
-            $list[] = [
-                'key' => $key,
-                'label' => self::MONTHS_SHORT[$m->month - 1],
-                'full_label' => self::MONTHS[$m->month - 1] . ' ' . $m->year,
-                'has_schedule' => !empty($schedMap[$key]),
-                'total' => $total,
-                'complete' => $complete,
-                'partial' => $partial,
-                'none' => $none,
-                'percent' => $total > 0 ? round($complete / $total * 100, 1) : null,
-            ];
-        }
-
-        return [
-            'months' => $list,
-            'current' => end($list),
-            'average' => [
-                'percent' => $sumTotal > 0 ? round($sumComplete / $sumTotal * 100, 1) : null,
-                'months' => $months,
-            ],
-            'generated_at' => now()->toIso8601String(),
-        ];
     }
 }

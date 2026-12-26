@@ -18,44 +18,34 @@
       >
         <ApprovalFlowPanel
           v-if="currentTab === 'flow'"
-          v-model:active-reporter-role="activeReporterRole"
           :flow-edit-mode="flowEditMode"
-          :reporter-roles="reporterRoles"
           :approvable-roles="approvableRoles"
-          :flow-steps-for-reporter="getFlowStepsForReporter(activeReporterRole)"
-          :active-reporter-display-name="activeReporterDisplayName"
+          :flow-steps="defaultFlowSteps"
           :is-flow-config-valid="isFlowConfigValid"
           :saving-flow-config="savingFlowConfig"
-          :has-custom-flow="hasCustomFlow(activeReporterRole)"
-          :is-default="activeReporterRole === 'default'"
           @edit="flowEditMode = true"
           @cancel="cancelFlowEdit"
           @save="saveFlowConfig"
-          @add-step="addStepForReporter(activeReporterRole)"
-          @remove-step="(idx) => removeStepForReporter(activeReporterRole, idx)"
-          @initialize-default="initializeWithDefaultSteps(activeReporterRole)"
-          @customize="customizeFlow(activeReporterRole)"
-          @reset-to-default="resetToDefault(activeReporterRole)"
-          @update-step-role="({ index, value }) => getFlowStepsForReporter(activeReporterRole)[index].role = value"
+          @add-step="addFlowStep"
+          @remove-step="removeFlowStep"
+          @update-step-role="({ index, value }) => defaultFlowSteps[index].role = value"
         />
 
         <ApprovalRolesPanel
           v-else-if="currentTab === 'roles'"
           v-model:new-role="newRole"
-          :role-edit-mode="roleEditMode"
+          :editing-role-id="editingRoleId"
           :local-roles="localRoles"
-          :difficulty-options="difficultyOptions"
           :role-config-loading="roleConfigLoading"
           :is-new-role-valid="isNewRoleValid"
-          :is-role-names-valid="isRoleNamesValid"
+          :is-role-valid="isRoleValid"
           :is-core-system-role="isCoreSystemRole"
           :is-system-role="isSystemRole"
-          @edit="roleEditMode = true"
-          @cancel="cancelRoleEdit"
-          @save="saveAllRoles"
+          @edit-role="startRoleEdit"
+          @cancel-role="cancelRoleEdit"
+          @save-role="saveRole"
           @add-role="addNewRole"
           @delete-role="confirmDeleteRole"
-          @toggle-difficulty="({ role, diffValue }) => toggleDifficulty(role, diffValue)"
           @update-role-name="({ role, value }) => role.name = value"
           @update-role-display-name="({ role, value }) => role.display_name = value"
           @toggle-can-approve="({ role, value }) => role.can_approve = value"
@@ -208,7 +198,6 @@ const cityFilter = ref('all'); // 'all', 'sby', 'pasuruan'
 
 const currentTab = ref('list'); // 'list', 'my-unlock', 'unlock', 'flow', 'roles'
 const panelId = 'approval-view';
-const activeReporterRole = ref('default');
 const localFlowSteps = ref([]);
 const savingFlowConfig = ref(false);
 const flowEditMode = ref(false);
@@ -218,19 +207,12 @@ const localRoles = ref([]);
 const rolesBackup = ref([]);
 const newRole = ref({ name: '', display_name: '', can_approve: true, can_report: false, can_approve_unlock: false, data_permissions: [], is_active: true });
 const roleConfigLoading = ref(false);
-const roleEditMode = ref(false);
+const editingRoleId = ref(null);
 const cloneRole = r => ({
   ...r,
   required_difficulties: [...(r.required_difficulties || [])],
   data_permissions: [...(r.data_permissions || [])],
 });
-
-const difficultyOptions = [
-  { value: 'berat', label: 'Berat' },
-  { value: 'sedang', label: 'Sedang' },
-  { value: 'ringan', label: 'Ringan' },
-  { value: 'none', label: 'Tanpa Kategori' },
-];
 
 const approvalColumns = [
   { key: 'machine_name',     label: 'Mesin & Waktu',    width: 'w-[30%]', cellClass: 'align-top break-words' },
@@ -404,7 +386,9 @@ const myPendingItems = computed(() => {
 });
 const pendingCount  = computed(() => myPendingItems.value.length);
 const approvedCount = computed(() => baseFilteredItems.value.filter(i => i.approval_status === 'approved').length);
-const rejectedCount = computed(() => baseFilteredItems.value.filter(i => i.approval_status === 'rejected').length);
+// "Perlu revisi" mencakup laporan lama berstatus ditolak dan revisi yang lewat batas bulan.
+const REVISION_STATUSES = ['revision', 'revision_expired', 'rejected'];
+const rejectedCount = computed(() => baseFilteredItems.value.filter(i => REVISION_STATUSES.includes(i.approval_status)).length);
 
 // Tab yang tampil bergantung pada hak akses. Angka merah/kuning = pengajuan yang menunggu.
 const tabs = computed(() => {
@@ -438,13 +422,15 @@ const filterTabsWithCount = computed(() => [
   { value: 'all',      label: 'Semua',    count: baseFilteredItems.value.length },
   { value: 'pending',  label: isApproverUser.value ? 'Menunggu Anda' : 'Menunggu', count: pendingCount.value },
   { value: 'approved', label: 'Disetujui', count: approvedCount.value },
-  { value: 'rejected', label: 'Ditolak',  count: rejectedCount.value },
+  { value: 'rejected', label: 'Perlu revisi',  count: rejectedCount.value },
 ]);
 
 const filteredItems = computed(() => {
   let list = baseFilteredItems.value;
   if (activeFilter.value === 'pending') {
     list = myPendingItems.value;
+  } else if (activeFilter.value === 'rejected') {
+    list = list.filter(i => REVISION_STATUSES.includes(i.approval_status));
   } else if (activeFilter.value !== 'all') {
     list = list.filter(i => i.approval_status === activeFilter.value);
   }
@@ -473,15 +459,15 @@ const openDecide = (item, decision) => {
   decideModal.value = { show: true, item, decision };
 };
 
-const submitDecision = async (notes) => {
+const submitDecision = async ({ notes, flagged }) => {
     deciding.value = true;
     try {
       await axios.post(`/api/approvals/${decideModal.value.item.record_id}/decide`, {
         decision: decideModal.value.decision,
         notes: notes || null,
+        flagged_component_ids: flagged?.length ? flagged : undefined,
       });
-      // Show success notification based on decision
-      const decisionText = decideModal.value.decision === 'approved' ? 'disetujui' : 'ditolak';
+      const decisionText = decideModal.value.decision === 'approved' ? 'disetujui' : 'dikembalikan untuk revisi';
       showAlert('success', 'Berhasil', `Laporan berhasil ${decisionText}.`);
       decideModal.value.show = false;
       detailModal.value.show = false;
@@ -544,7 +530,7 @@ const submitBulkDecision = async ({ decision, items }) => {
     bulkModal.value.items = bulkModal.value.items.filter(item => !succeededIds.includes(item.record_id));
     bulkModal.value.errors = errors;
 
-    const decisionText = decision === 'approved' ? 'disetujui' : 'ditolak';
+    const decisionText = decision === 'approved' ? 'disetujui' : 'dikembalikan untuk revisi';
     if (failed_count === 0) {
       bulkModal.value.show = false;
       bulkSelectMode.value = false;
@@ -568,94 +554,23 @@ const canDecide = (item) => {
   return item.approval_status === 'pending' && role === item.pending_role;
 };
 
-const reporterRoles = computed(() => {
-  const list = roles.value.filter(r => r.is_active && r.can_report);
-  return list;
-});
-
+// Satu alur untuk semua pelapor (grup 'default', tampil sebagai "TPM").
 const defaultFlowSteps = computed(() => localFlowSteps.value.filter(s => s.reporter_role === 'default'));
 
-const hasCustomFlow = (reporterRole) => {
-  if (reporterRole === 'default') return true;
-  return localFlowSteps.value.some(s => s.reporter_role === reporterRole);
+const addFlowStep = () => {
+  if (defaultFlowSteps.value.length >= 10) return;
+  localFlowSteps.value.push({ reporter_role: 'default', role: '', step_order: defaultFlowSteps.value.length + 1, is_active: true });
 };
 
-const getFlowStepsForReporter = (reporterRole) => {
-  const steps = localFlowSteps.value.filter(s => s.reporter_role === reporterRole);
-  if (steps.length > 0 || reporterRole === 'default') return steps;
-  // Fallback to default
-  return localFlowSteps.value.filter(s => s.reporter_role === 'default');
+const removeFlowStep = (index) => {
+  const target = defaultFlowSteps.value[index];
+  if (!target) return;
+  localFlowSteps.value = localFlowSteps.value.filter(s => s !== target);
+  defaultFlowSteps.value.forEach((s, i) => { s.step_order = i + 1; });
 };
-
-const addStepForReporter = (reporterRole) => {
-  const steps = getFlowStepsForReporter(reporterRole);
-  if (steps.length < 10) {
-    localFlowSteps.value.push({
-      reporter_role: reporterRole,
-      role: '',
-      step_order: steps.length + 1,
-      is_active: true
-    });
-  }
-};
-
-const removeStepForReporter = (reporterRole, indexInGroup) => {
-  let count = 0;
-  const globalIndex = localFlowSteps.value.findIndex(s => {
-    if (s.reporter_role === reporterRole) {
-      if (count === indexInGroup) return true;
-      count++;
-    }
-    return false;
-  });
-  
-  if (globalIndex !== -1) {
-    localFlowSteps.value.splice(globalIndex, 1);
-    let newOrder = 1;
-    localFlowSteps.value.forEach(s => {
-      if (s.reporter_role === reporterRole) {
-        s.step_order = newOrder++;
-      }
-    });
-  }
-};
-
-const initializeWithDefaultSteps = (reporterRole) => {
-  localFlowSteps.value.push({
-    reporter_role: reporterRole,
-    role: '',
-    step_order: 1,
-    is_active: true
-  });
-};
-
-const customizeFlow = (reporterRole) => {
-  // Copy default flow steps as a starting point for this role's custom flow
-  const defaultSteps = localFlowSteps.value.filter(s => s.reporter_role === 'default');
-  defaultSteps.forEach((s, i) => {
-    localFlowSteps.value.push({
-      reporter_role: reporterRole,
-      role: s.role,
-      step_order: i + 1,
-      is_active: true
-    });
-  });
-  flowEditMode.value = true;
-};
-
-const resetToDefault = (reporterRole) => {
-  // Remove all custom steps for this role so it falls back to default
-  localFlowSteps.value = localFlowSteps.value.filter(s => s.reporter_role !== reporterRole);
-};
-
-const activeReporterDisplayName = computed(() => {
-  if (activeReporterRole.value === 'default') return 'Default';
-  const role = roles.value.find(r => r.name === activeReporterRole.value);
-  return role ? (role.display_name || role.name) : activeReporterRole.value;
-});
 
 const isFlowConfigValid = computed(() => {
-  return localFlowSteps.value.length > 0 && localFlowSteps.value.every(s => s.role);
+  return defaultFlowSteps.value.length > 0 && defaultFlowSteps.value.every(s => s.role);
 });
 
 const cancelFlowEdit = () => {
@@ -668,10 +583,7 @@ const saveFlowConfig = async () => {
   savingFlowConfig.value = true;
   try {
     await axios.put('/api/approval-flow', {
-      steps: localFlowSteps.value.map(s => ({
-        reporter_role: s.reporter_role,
-        role: s.role
-      }))
+      steps: defaultFlowSteps.value.map(s => ({ reporter_role: 'default', role: s.role })),
     });
     showAlert('success', 'Berhasil', 'Alur approval berhasil disimpan.');
     flowEditMode.value = false;
@@ -697,36 +609,24 @@ const isSystemRole = (role) => {
   return isCoreSystemRole(role) || role.is_manager;
 };
 
-const isRoleNamesValid = computed(() => {
-  const names = localRoles.value.map(r => r.name.trim().toLowerCase());
-  if (new Set(names).size !== names.length) return false;
-  return localRoles.value.every(r => {
-    const name = r.name.trim();
-    if (!name) return false;
-    if (!/^[a-z0-9_]+$/.test(name)) return false;
-    const originalName = rolesBackup.value.find(rb => rb.id === r.id)?.name;
-    if (isCoreSystemRole(r) && name !== originalName) return false;
-    return true;
-  });
-});
-
-const toggleDifficulty = (role, diffValue) => {
-  if (!role.required_difficulties) role.required_difficulties = [];
-  const idx = role.required_difficulties.indexOf(diffValue);
-  if (idx === -1) {
-    role.required_difficulties.push(diffValue);
-  } else {
-    role.required_difficulties.splice(idx, 1);
-  }
+// Validasi hanya untuk role yang sedang diedit.
+const isRoleValid = (r) => {
+  const name = (r.name || '').trim();
+  if (!name || !/^[a-z0-9_]+$/.test(name)) return false;
+  if (localRoles.value.some(o => o.id !== r.id && (o.name || '').trim().toLowerCase() === name.toLowerCase())) return false;
+  const originalName = rolesBackup.value.find(rb => rb.id === r.id)?.name;
+  if (isCoreSystemRole(r) && name !== originalName) return false;
+  return true;
 };
 
-const addNewRole = async () => {
+const addNewRole = async (done) => {
   if (!isNewRoleValid.value) return;
   roleConfigLoading.value = true;
   try {
     await axios.post('/api/roles', { ...newRole.value });
     newRole.value = { name: '', display_name: '', can_approve: true, can_report: false, can_approve_unlock: false, data_permissions: [], is_active: true };
     await loadData();
+    if (typeof done === 'function') done();
     showAlert('success', 'Berhasil', 'Role baru berhasil ditambahkan.');
   } catch (e) {
     showAlert('error', 'Gagal Menyimpan', e.response?.data?.message || e.message);
@@ -735,29 +635,37 @@ const addNewRole = async () => {
   }
 };
 
-const cancelRoleEdit = () => {
-  localRoles.value = rolesBackup.value.map(cloneRole);
-  roleEditMode.value = false;
+const startRoleEdit = (role) => {
+  editingRoleId.value = role.id;
 };
 
-const saveAllRoles = async () => {
+const cancelRoleEdit = (role) => {
+  const original = rolesBackup.value.find(r => r.id === role.id);
+  const idx = localRoles.value.findIndex(r => r.id === role.id);
+  if (original && idx !== -1) localRoles.value[idx] = cloneRole(original);
+  editingRoleId.value = null;
+};
+
+// Simpan satu role lewat endpoint bulk dengan satu item.
+const saveRole = async (role) => {
+  if (!isRoleValid(role)) return;
   roleConfigLoading.value = true;
   try {
     await axios.put('/api/roles/bulk', {
-      roles: localRoles.value.map(r => ({
-        id: r.id,
-        name: r.name,
-        display_name: r.display_name,
-        can_approve: r.can_approve,
-        can_report: r.can_report,
-        can_approve_unlock: r.can_approve_unlock || false,
-        data_permissions: r.data_permissions || [],
-        required_difficulties: r.required_difficulties || [],
-      }))
+      roles: [{
+        id: role.id,
+        name: role.name,
+        display_name: role.display_name,
+        can_approve: role.can_approve,
+        can_report: role.can_report,
+        can_approve_unlock: role.can_approve_unlock || false,
+        data_permissions: role.data_permissions || [],
+        required_difficulties: role.required_difficulties || [],
+      }],
     });
-    showAlert('success', 'Berhasil', 'Semua role berhasil disimpan.');
-    roleEditMode.value = false;
+    editingRoleId.value = null;
     await loadData();
+    showAlert('success', 'Berhasil', `Role ${role.display_name || role.name} berhasil disimpan.`);
   } catch (e) {
     showAlert('error', 'Gagal Menyimpan', e.response?.data?.message || e.message);
   } finally {
@@ -806,8 +714,9 @@ const goToMachine = (machineId) => {
   if (machineId) router.visit(`/machine/${machineId}`);
 };
 
-const goToReport = (machineId) => {
-  if (machineId) router.visit(`/report?machine=${machineId}`);
+const goToReport = (machineId, recordId = null) => {
+  if (!machineId) return;
+  router.visit(recordId ? `/report?machine=${machineId}&revise=${recordId}` : `/report?machine=${machineId}`);
 };
 
 const initials = (name) => {
@@ -815,11 +724,19 @@ const initials = (name) => {
   return name.split(' ').slice(0, 2).map(w => w[0]).join('').toUpperCase();
 };
 
-const statusLabel = (s) => ({ pending: 'Menunggu', approved: 'Disetujui', rejected: 'Ditolak' }[s] ?? s);
+const statusLabel = (s) => ({
+  pending: 'Menunggu',
+  approved: 'Disetujui',
+  revision: 'Perlu revisi',
+  revision_expired: 'Revisi terlewat',
+  rejected: 'Ditolak (lama)',
+}[s] ?? s);
 
 const statusBadgeClass = (s) => ({
   pending:  'badge-amber',
   approved: 'badge-green',
+  revision: 'badge-blue',
+  revision_expired: 'badge-red',
   rejected: 'badge-red',
 }[s] ?? 'badge-slate');
 

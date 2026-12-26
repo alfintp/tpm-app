@@ -53,7 +53,9 @@
       <p class="font-semibold text-slate-800">Tidak ada laporan.</p>
       <p class="mt-1">Belum ada laporan maintenance untuk bulan ini{{ statFilter !== 'total' ? ' dengan filter tersebut' : '' }}.</p>
     </div>
-    <MachineHistoryTab v-else :records="paginatedRecords" :format-date-time="formatDateTime" />
+    <StableHeight v-else :reset-key="`${filteredRecords.length}|${perPage}`">
+      <MachineHistoryTab :records="paginatedRecords" :format-date-time="formatDateTime" />
+    </StableHeight>
     <TablePagination
       v-if="filteredRecords.length > perPage"
       v-model="currentPage"
@@ -67,6 +69,7 @@
 import { ref, computed, watch } from 'vue';
 import MachineHistoryTab from './MachineHistoryTab.vue';
 import TablePagination from './TablePagination.vue';
+import StableHeight from './StableHeight.vue';
 import ReportStatModal from './ReportStatModal.vue';
 import ClearableField from './ClearableField.vue';
 import { CalendarDays, Check, ChevronRight } from 'lucide-vue-next';

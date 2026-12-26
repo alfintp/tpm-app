@@ -82,6 +82,7 @@ Route::middleware('auth:sanctum')->group(function () {
     // Maintenance Records
     Route::get('/records', [MaintenanceRecordController::class, 'index']);
     Route::post('/records', [MaintenanceRecordController::class, 'store']);
+    Route::put('/records/{id}/revise', [MaintenanceRecordController::class, 'revise']);
     Route::get('/records/{id}', [MaintenanceRecordController::class, 'show']);
 
     // Roles

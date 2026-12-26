@@ -301,17 +301,15 @@ const componentCoverageStats = computed(() => {
   const periods = monthlyPeriods.value;
   if (periods.length === 0) return null;
 
-  const buckets = [
-    { key: 'berat', label: 'Berat', difficulties: ['berat', 'sedang', 'none', null] },
-    { key: 'ringan', label: 'Ringan', difficulties: ['ringan'] },
-  ];
+  // Semua komponen wajib terisi dalam satu laporan, jadi satu hitungan per jadwal.
+  const buckets = [{ key: 'semua', label: 'Komponen' }];
 
   const result = [];
   periods.forEach((period, idx) => {
     const periodLabel = periods.length > 1 ? `Week ${idx + 1}` : null;
     const checkedIds = checkedIdsInPeriod(period);
     buckets.forEach(bucket => {
-      const applicable = allComponents.filter(c => bucket.difficulties.includes(c.difficulty ?? null));
+      const applicable = allComponents;
       const total = applicable.length;
       if (total === 0) return;
       const checked = applicable.filter(c => checkedIds.has(c.id)).length;
@@ -498,14 +496,6 @@ const getPeriodScheduleDaysLabel = (periodIdx) => {
   if (days > 0) return `(${days} hari lagi)`;
   return `(${Math.abs(days)} hari yang lalu)`;
 };
-
-const currentUserRequiredDifficulties = computed(() => {
-  const role = roles.value.find(r => r.name === authUser.value?.role);
-  if (!role || !role.required_difficulties || role.required_difficulties.length === 0) {
-    return null;
-  }
-  return role.required_difficulties;
-});
 
 const machineId = computed(() => {
   if (props.id) return props.id;
@@ -1082,25 +1072,12 @@ const sortedRecords = computed(() => {
   });
 });
 
-const isMandatory = (r) => {
-  const reqDiffs = currentUserRequiredDifficulties.value;
-  if (!reqDiffs) {
-    return r.difficulty === 'ringan' || r.difficulty === 'sedang' || r.difficulty === 'berat';
-  }
-  const diff = r.difficulty || 'none';
-  return reqDiffs.includes(diff);
-};
+// Semua komponen wajib diisi oleh satu role, tidak ada lagi pembagian ringan dan berat.
+const isMandatory = () => true;
 const uncheckedTodayCount = computed(() => componentRows.value.filter(r => isMandatory(r) && !r.checkedToday).length);
 const checkedTodayCount = computed(() => componentRows.value.filter(r => r.checkedToday).length);
-const unreportedOptionalCount = computed(() => componentRows.value.filter(r => !isMandatory(r) && !r.checkedToday).length);
 const pendingCount = computed(() => componentRows.value.filter(r => r.checked).length);
 const hasUnsavedChanges = computed(() => pendingCount.value > 0);
-
-const filterOptions = computed(() => [
-  { value: 'belum_teknisi', label: 'Belum dilaporkan Teknisi', count: uncheckedTodayCount.value },
-  { value: 'sudah_teknisi', label: 'Sudah dicek periode ini', count: checkedTodayCount.value },
-  { value: 'belum_operator', label: 'Belum dilaporkan Operator', count: unreportedOptionalCount.value },
-]);
 
 const filteredComponentRows = computed(() => {
   let filtered = componentRows.value;
@@ -1110,8 +1087,6 @@ const filteredComponentRows = computed(() => {
     filtered = filtered.filter(r => isMandatory(r) && !r.checkedToday);
   } else if (componentFilter.value === 'sudah_teknisi') {
     filtered = filtered.filter(r => r.checkedToday);
-  } else if (componentFilter.value === 'belum_operator') {
-    filtered = filtered.filter(r => !isMandatory(r) && !r.checkedToday);
   }
 
   // Apply search filter

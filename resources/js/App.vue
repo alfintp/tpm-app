@@ -24,7 +24,7 @@
 
       <!-- Menu: dikelompokkan agar mudah dipindai. Penanda halaman aktif = blok cokelat + teks tebal. -->
       <SidebarContent class="gap-0 py-1">
-        <SidebarGroup v-for="group in navGroups" :key="group.label" class="px-2 pb-0 pt-1">
+        <SidebarGroup v-for="group in navGroups" :key="group.label" class="px-2 pb-0 pt-1 group-data-[collapsible=icon]:px-[7px] group-data-[collapsible=icon]:pt-2">
           <SidebarGroupLabel class="h-7">{{ group.label }}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu class="gap-1">
@@ -70,7 +70,7 @@
 
     <!-- Area utama -->
     <SidebarInset class="bg-slate-50 overflow-hidden flex flex-col h-svh">
-      <div class="flex-1 overflow-y-auto relative">
+      <div ref="scrollEl" class="flex-1 overflow-y-auto relative">
         <!-- Bilah atas tetap: tombol menu + lonceng. Tidak lagi melayang di atas judul halaman. -->
         <header class="sticky top-0 z-40 flex h-14 items-center justify-between gap-2 border-b border-slate-200 bg-white px-3 md:px-6">
           <SidebarTrigger class="h-10 w-10 shrink-0 text-brand-brown hover:bg-slate-100 pointer-coarse:h-11 pointer-coarse:w-11" />
@@ -114,14 +114,17 @@ import {
 } from '../views/components/ui/sidebar/index.ts';
 import SidebarMobileCloser from './components/SidebarMobileCloser.vue';
 import NotificationBell from './components/NotificationBell.vue';
+import { initScrollRestore } from './lib/backRestore.js';
 
 const page = usePage();
 const { user, isAdmin, isManagerOrAdmin, isAuthenticated, authReady, initializeAuth, refreshProfile } = useAuth();
 const alertModalRef = ref(null);
 const authChecked = ref(false);
+const scrollEl = ref(null);
 
 onMounted(async () => {
   alertRef.value = alertModalRef.value;
+  initScrollRestore(() => scrollEl.value);
   await initializeAuth();
   authChecked.value = true;
   if (!isAuthenticated.value) {

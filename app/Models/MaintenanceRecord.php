@@ -61,8 +61,22 @@ class MaintenanceRecord extends Model
         return $this->hasMany(Approval::class, 'record_id')->orderBy('step_order');
     }
 
+    /** Permintaan revisi yang belum diselesaikan pembuat laporan. */
+    public function unresolvedRevision(): ?Approval
+    {
+        return $this->approvals->first(fn ($a) => $a->decision === 'revision' && $a->resolved_at === null);
+    }
+
+    /** Akhir bulan (WIB) dari jadwal laporan: batas waktu revisi. */
+    public function revisionDeadline(): \Carbon\Carbon
+    {
+        $base = $this->scheduled_period_date ?? $this->maintenance_date;
+        return \Carbon\Carbon::parse($base->toDateString(), 'Asia/Jakarta')->endOfMonth();
+    }
+
     public function latestApproval()
     {
-        return $this->hasOne(Approval::class, 'record_id')->latest('step_order');
+        // Revisi bisa memunculkan lebih dari satu baris pada tahap yang sama, jadi urutkan juga berdasarkan waktu putusan.
+        return $this->hasOne(Approval::class, 'record_id')->orderByDesc('step_order')->orderByDesc('decided_at');
     }
 }

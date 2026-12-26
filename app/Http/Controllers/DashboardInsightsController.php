@@ -63,16 +63,24 @@ class DashboardInsightsController extends Controller
         return Cache::remember($key, self::CACHE_SECONDS, $callback);
     }
 
-    /** Gambaran besar: kepatuhan per mesin, 6 bulan terakhir (tidak mengikuti filter periode). */
+    /** Kepatuhan jadwal per bulan untuk rentang bulan pilihan (default 6 bulan berakhir di bulan ini). */
     public function compliance(Request $request)
     {
         $this->authorizeSummary($request);
         $city = $this->resolveCity($request);
 
+        $validated = $request->validate([
+            'from' => 'nullable|date_format:Y-m',
+            'to' => 'nullable|date_format:Y-m',
+        ]);
+        $now = now(DashboardInsights::TZ)->startOfMonth();
+        $to = $validated['to'] ?? $now->format('Y-m');
+        $from = $validated['from'] ?? \Carbon\Carbon::createFromFormat('Y-m-d', $to . '-01')->subMonthsNoOverflow(5)->format('Y-m');
+
         return response()->json($this->cached(
             $request,
-            'insights:compliance-machines:' . ($city ?? 'all'),
-            fn () => $this->insights->machineCompliance($city, 6)
+            'insights:compliance-schedule:' . ($city ?? 'all') . ":{$from}:{$to}",
+            fn () => $this->insights->scheduleTrend($city, $from, $to)
         ));
     }
 

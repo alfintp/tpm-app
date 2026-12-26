@@ -86,10 +86,10 @@
                   <span class="text-sm font-semibold text-slate-900">{{ formatDate(record.maintenance_date) }}</span>
                   <span class="badge" :class="statusBadgeClass(record)">{{ statusLabel(record) }}</span>
                   <span v-if="record.is_late" class="badge badge-red">Terlambat</span>
-                  <span v-if="record.is_unscheduled" class="badge border-indigo-200 bg-indigo-50 text-indigo-800">Luar Jadwal</span>
+                  <span v-if="record.is_unscheduled" class="badge badge-amber">Luar jadwal</span>
                 </span>
                 <span class="text-sm text-slate-700">
-                  {{ actionCount(record, 'replace') }} ganti · {{ actionCount(record, 'inspect') }} inspeksi · {{ record.technician?.full_name ?? '-' }}
+                  {{ actionCount(record, 'replace') }} ganti · {{ actionCount(record, 'inspect') }} dicek · {{ record.technician?.full_name ?? '-' }}
                 </span>
               </button>
 
@@ -128,7 +128,7 @@
                         </div>
                         <div class="flex shrink-0 items-center gap-2">
                           <span class="badge" :class="action.action_type === 'replace' ? 'border-orange-200 bg-orange-50 text-orange-800' : 'badge-blue'">
-                            {{ action.action_type === 'replace' ? 'Ganti' : 'Inspeksi' }}
+                            {{ action.action_type === 'replace' ? 'Ganti' : 'Dicek' }}
                           </span>
                           <span v-if="action.condition_before_pct != null || action.condition_after_pct != null" class="text-sm font-semibold text-slate-800">
                             {{ action.condition_before_pct ?? '-' }}% → {{ action.condition_after_pct ?? '-' }}%
@@ -279,12 +279,18 @@ const barTextClass = (pct) => {
   return 'text-emerald-800';
 };
 
-const getDecision = (record) => record.latest_approval?.decision ?? null;
+// Revisi yang sudah dikerjakan pelapor kembali dihitung menunggu approver.
+const getDecision = (record) => {
+  const la = record.latest_approval;
+  if (la?.decision === 'revision' && la.resolved_at) return null;
+  return la?.decision ?? null;
+};
 
 const statusLabel = (record) => {
   const d = getDecision(record);
   if (d === 'approved') return 'Disetujui';
   if (d === 'rejected') return 'Ditolak';
+  if (d === 'revision') return 'Perlu revisi';
   return 'Menunggu';
 };
 
@@ -292,6 +298,7 @@ const statusClass = (record) => {
   const d = getDecision(record);
   if (d === 'approved') return 'text-emerald-800';
   if (d === 'rejected') return 'text-red-800';
+  if (d === 'revision') return 'text-blue-800';
   return 'text-amber-800';
 };
 
@@ -299,6 +306,7 @@ const statusBadgeClass = (record) => {
   const d = getDecision(record);
   if (d === 'approved') return 'badge-green';
   if (d === 'rejected') return 'badge-red';
+  if (d === 'revision') return 'badge-blue';
   return 'badge-amber';
 };
 

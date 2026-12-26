@@ -69,7 +69,6 @@
             <select id="mc-status" v-model="filterStatus" class="field">
               <option value="">Semua status</option>
               <option value="selesai">Selesai dicek</option>
-              <option value="sebagian">Dicek sebagian</option>
               <option value="expired">Expired / telat</option>
               <option value="bisa_dicek">Bisa dicek</option>
               <option value="hari_ini">Hari ini</option>
@@ -236,13 +235,9 @@
         </div>
       </template>
 
-      <!-- Komponen: jumlah, atau progres bila baru dicek sebagian -->
+      <!-- Komponen: jumlah -->
       <template #cell-components_count="{ row }">
-        <span v-if="!getMachineProgress(row).isPartiallyChecked" class="text-sm text-slate-900">{{ row.components_count ?? row.components?.length ?? 0 }}</span>
-        <span v-else class="badge badge-amber gap-1" title="Progres pengecekan (sebagian)">
-          <Clock class="size-3.5" aria-hidden="true" />
-          {{ getMachineProgress(row).count }} / {{ getMachineProgress(row).total }} dicek
-        </span>
+        <span class="text-sm text-slate-900">{{ row.components_count ?? row.components?.length ?? 0 }}</span>
       </template>
 
       <!-- Aksi: Hapus -->
@@ -310,7 +305,6 @@ import MaintenanceWindowSettingsModal from '../components/MaintenanceWindowSetti
 import { getCurrentPeriod, getMonthlyPeriods } from '../composables/useSchedulePeriods.js';
 import { 
   CheckCircle2, 
-  Clock, 
   AlertTriangle, 
   Calendar, 
   AlertCircle,
@@ -502,47 +496,6 @@ const formatDate = (d) => {
   return new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 };
 
-const getMachineProgress = (machine) => {
-  const total = machine.components_count ?? machine.components?.length ?? 0;
-  if (total === 0) return { count: 0, total: 0, isPartiallyChecked: false };
-
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-
-  // Get all periods for the current month to aggregate progress across all of them
-  const allPeriods = getMonthlyPeriods(machine.schedules ?? [], today);
-  if (!allPeriods.length) {
-    return { count: 0, total, isPartiallyChecked: false };
-  }
-
-  // Collect valid schedule IDs and period dates for this month
-  // Use local date formatting (not toISOString which shifts to UTC)
-  const fmtDate = (d) => {
-    const y = d.getFullYear();
-    const m = String(d.getMonth() + 1).padStart(2, '0');
-    const day = String(d.getDate()).padStart(2, '0');
-    return `${y}-${m}-${day}`;
-  };
-  const scheduleIds = new Set(allPeriods.map(p => String(p.scheduleId)));
-  const periodDates = new Set(allPeriods.map(p => fmtDate(p.due)));
-
-  const completedComponentIds = new Set(
-    (machine.records || [])
-      .filter(record =>
-        record.status === 'completed' &&
-        !record.is_unscheduled &&
-        record.latest_approval?.decision !== 'rejected' &&
-        scheduleIds.has(String(record.schedule_id)) &&
-        periodDates.has(String(record.scheduled_period_date).slice(0, 10))
-      )
-      .flatMap(record => (record.actions || []).map(action => String(action.machine_component_id)))
-  );
-
-  const count = Math.min(completedComponentIds.size, total);
-  const isPartiallyChecked = count > 0 && count < total;
-  return { count, total, isPartiallyChecked };
-};
-
 const stats = computed(() => {
   const m = allowedMachines.value;
   const machineSchedules = m.map(machine => getMachineSchedule(machine)).filter(s => s !== null);
@@ -594,7 +547,6 @@ const machineStatusStats = computed(() => {
 
   const stats = {
     selesai: 0,
-    sebagian: 0,
     expired: 0,
     bisa_dicek: 0,
     hari_ini: 0
@@ -638,10 +590,8 @@ const machineStatusStats = computed(() => {
     }
 
     const isFullyChecked = totalComponents > 0 && checkedCount === totalComponents;
-    const isPartiallyChecked = checkedCount > 0 && checkedCount < totalComponents;
 
     if (isFullyChecked) stats.selesai++;
-    else if (isPartiallyChecked) stats.sebagian++;
 
     if (!isFullyChecked) {
       if (daysUntil < 0) stats.expired++;
@@ -652,7 +602,6 @@ const machineStatusStats = computed(() => {
 
   return [
     { id: 'selesai',   label: 'Selesai',    count: stats.selesai,   icon: CheckCircle2, bgClass: 'bg-emerald-700', ringColor: 'ring-emerald-700' },
-    { id: 'sebagian',  label: 'Sebagian',   count: stats.sebagian,  icon: Clock,        bgClass: 'bg-blue-700',    ringColor: 'ring-blue-700' },
     { id: 'expired',   label: 'Expired',    count: stats.expired,   icon: AlertCircle,  bgClass: 'bg-red-700',     ringColor: 'ring-red-700' },
     { id: 'bisa_dicek',label: 'Bisa Dicek', count: stats.bisa_dicek,icon: Calendar,     bgClass: 'bg-amber-700',   ringColor: 'ring-amber-700' },
     { id: 'hari_ini',  label: 'Hari Ini',   count: stats.hari_ini,  icon: AlertTriangle,bgClass: 'bg-orange-700',  ringColor: 'ring-orange-700' },
@@ -796,7 +745,6 @@ const maintenanceAlerts = computed(() => {
 
     const uncheckedCount = totalComponents - checkedCount;
     const isFullyChecked = totalComponents > 0 && checkedCount === totalComponents;
-    const isPartiallyChecked = checkedCount > 0 && checkedCount < totalComponents;
 
     // Hide alert only if fully checked in this period
     if (isFullyChecked && daysUntil > 0) return null;
@@ -809,7 +757,6 @@ const maintenanceAlerts = computed(() => {
       checkedCount,
       uncheckedCount,
       isFullyChecked,
-      isPartiallyChecked,
       daysUntil,
       daysBeforeSetting: daysBeforeSetting.value,
       isUnlockPriority
@@ -857,10 +804,8 @@ const filtered = computed(() => {
       else count = Math.min(checkedIds.size, total);
 
       const isFullyChecked = total > 0 && count === total;
-      const isPartiallyChecked = count > 0 && count < total;
 
       if (filterStatus.value === 'selesai') return isFullyChecked;
-      if (filterStatus.value === 'sebagian') return isPartiallyChecked;
       
       if (!isFullyChecked) {
         if (filterStatus.value === 'expired') return daysUntil < 0;

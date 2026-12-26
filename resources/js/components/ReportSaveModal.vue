@@ -1,11 +1,10 @@
 <template>
-  <ModalShell v-if="show && machine" title="Kirim laporan" :subtitle="machine.name" size="md" as-form @close="emit('close')" @submit="emit('submit')">
+  <ModalShell v-if="show && machine" :title="isRevision ? 'Kirim revisi' : 'Kirim laporan'" :subtitle="machine.name" size="md" as-form @close="emit('close')" @submit="emit('submit')">
     <div class="space-y-4">
       <dl class="divide-y divide-slate-200 rounded-md border border-slate-300 text-sm">
         <div class="flex justify-between gap-4 px-3 py-2"><dt class="text-slate-700">Jadwal</dt><dd class="text-right font-medium text-slate-900">{{ scheduleLabel }}</dd></div>
         <div class="flex justify-between gap-4 px-3 py-2"><dt class="text-slate-700">Status</dt><dd class="text-right font-semibold" :class="scheduleClass || 'text-slate-900'">{{ scheduleStatus }}</dd></div>
-        <div class="flex justify-between gap-4 px-3 py-2"><dt class="text-slate-700">Komponen ringan</dt><dd class="font-semibold text-slate-900">{{ lightReportedCount }} dari {{ lightComponentCount }}</dd></div>
-        <div class="flex justify-between gap-4 px-3 py-2"><dt class="text-slate-700">Komponen berat</dt><dd class="font-semibold text-slate-900">{{ heavyReportedCount }} dari {{ heavyComponentCount }}</dd></div>
+        <div class="flex justify-between gap-4 px-3 py-2"><dt class="text-slate-700">Komponen terisi</dt><dd class="font-semibold text-slate-900">{{ reportedCount }} dari {{ componentCount }}</dd></div>
       </dl>
 
       <div class="grid grid-cols-2 gap-3">
@@ -33,7 +32,7 @@
       <button type="button" class="btn btn-secondary px-4" @click="emit('close')">Batal</button>
       <button type="submit" class="btn btn-success px-4" :disabled="submitting">
         <Loader2 v-if="submitting" class="animate-spin" aria-hidden="true" />
-        {{ submitting ? 'Mengirim...' : 'Kirim laporan' }}
+        {{ submitting ? 'Mengirim...' : (isRevision ? 'Kirim revisi' : 'Kirim laporan') }}
       </button>
     </template>
   </ModalShell>
@@ -49,10 +48,9 @@ const props = defineProps({
   scheduleLabel: { type: String, default: '' },
   scheduleStatus: { type: String, default: '' },
   scheduleClass: { type: String, default: '' },
-  lightReportedCount: { type: Number, default: 0 },
-  lightComponentCount: { type: Number, default: 0 },
-  heavyReportedCount: { type: Number, default: 0 },
-  heavyComponentCount: { type: Number, default: 0 },
+  reportedCount: { type: Number, default: 0 },
+  componentCount: { type: Number, default: 0 },
+  isRevision: { type: Boolean, default: false },
   startTime: { type: String, default: '' },
   endTime: { type: String, default: '' },
   duration: { type: Number, default: 0 },

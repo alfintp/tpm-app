@@ -2,15 +2,15 @@ import { ref } from 'vue';
 
 /**
  * Warna grafik dashboard.
- * Status jadwal memakai palet status tetap (hijau/oranye/merah) dan SELALU dipasangkan
- * dengan ikon + label; dua seri kategorikal (laporan vs keputusan) memakai slot 1–2
+ * Status jadwal memakai palet status tetap (hijau/oranye/merah, masing-masing minimal 3:1
+ * terhadap putih) dan SELALU dipasangkan dengan label teks; dua seri kategorikal (laporan vs keputusan) memakai slot 1–2
  * palet referensi yang sudah divalidasi (CVD ΔE 24.7).
  */
 export const COLORS = {
-  onTime: '#0ca30c',
-  late: '#ec835a',
-  missed: '#d03b3b',
-  upcoming: '#c3c2b7',
+  onTime: '#15803d',
+  late: '#ea580c',
+  missed: '#dc2626',
+  upcoming: '#cbd5e1',
   seriesA: '#2a78d6',
   seriesB: '#eb6834',
   accent: '#A0522D',

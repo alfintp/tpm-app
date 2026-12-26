@@ -117,7 +117,7 @@ class MachineController extends Controller
             ->with([
                 'actions:id,record_id,machine_component_id,action_type,condition_before_pct,condition_after_pct',
                 'actions.component:id,name',
-                'latestApproval:id,record_id,decision',
+                'latestApproval:id,record_id,decision,resolved_at',
                 'technician:id,full_name',
             ])
             ->get()
@@ -161,7 +161,10 @@ class MachineController extends Controller
             return response()->json(['message' => 'Akses ditolak. Mesin ini berada di luar kota yang ditugaskan kepada Anda.'], 403);
         }
 
-        return response()->json($machine);
+        $payload = $machine->toArray();
+        $payload['unlock_periods'] = $machine->unlockPeriods();
+
+        return response()->json($payload);
     }
 
     public function store(Request $request)
@@ -442,35 +445,58 @@ class MachineController extends Controller
     public function requestUnlock(Request $request, $id)
     {
         $machine = Machine::findOrFail($id);
-        
+
         $validated = $request->validate([
             'reason' => 'required|string|max:500',
+            'period_date' => 'required|date',
             'requested_period' => 'nullable|string|max:100',
+        ], [
+            'period_date.required' => 'Pilih jadwal yang ingin dibuka.',
         ]);
 
-        $unlockRequest = MachineUnlockRequest::create([
+        MachineUnlockRequest::expireStale();
+
+        $periodDate = \Carbon\Carbon::parse($validated['period_date'])->startOfDay();
+        $schedule = $machine->schedules()->where('is_active', true)->first();
+        $expiresAt = MachineUnlockRequest::expiryFor($periodDate);
+
+        // Pengajuan hanya untuk jadwal bulan berjalan: bulan yang sudah lewat tidak bisa dibuka lagi.
+        if ($expiresAt->lessThan(now())) {
+            return response()->json(['message' => 'Jadwal ini sudah lewat bulannya dan tidak bisa dibuka lagi.'], 422);
+        }
+
+        $duplicate = MachineUnlockRequest::where('machine_id', $machine->id)
+            ->whereDate('period_date', $periodDate->toDateString())
+            ->where(fn ($q) => $q->where('status', 'pending')->orWhere(fn ($q2) => $q2->effectiveApproved()))
+            ->exists();
+        if ($duplicate) {
+            return response()->json(['message' => 'Jadwal ini sudah punya pengajuan buka kunci yang masih berjalan.'], 409);
+        }
+
+        MachineUnlockRequest::create([
             'machine_id' => $machine->id,
+            'schedule_id' => $schedule?->id,
             'requested_by_id' => $request->user()->id,
             'reason' => $validated['reason'],
-            'requested_period' => $validated['requested_period'] ?? null,
+            'requested_period' => $validated['requested_period'] ?? $periodDate->translatedFormat('d M Y'),
+            'period_date' => $periodDate->toDateString(),
             'status' => 'pending',
+            'expires_at' => $expiresAt,
         ]);
 
         $machine->update([
-            'unlock_status' => 'pending',
             'unlock_reason' => $validated['reason'],
             'unlock_requested_period' => $validated['requested_period'] ?? null,
             'unlock_requested_by_id' => $request->user()->id,
             'last_unlock_request_at' => now(),
         ]);
+        $machine->refreshUnlockMirror();
 
-        $periodInfo = $validated['requested_period'] ? " untuk jadwal: {$validated['requested_period']}" : "";
-        ActivityLog::log('Pengajuan Unlock', "Mengajukan buka kunci untuk mesin: {$machine->name}{$periodInfo} dengan alasan: {$validated['reason']}");
+        ActivityLog::log('Pengajuan Unlock', "Mengajukan buka kunci untuk mesin: {$machine->name} untuk jadwal: {$periodDate->toDateString()} dengan alasan: {$validated['reason']}");
 
-        $machine->load('unlockRequester');
         return response()->json([
-            'message' => 'Pengajuan buka kunci berhasil dikirim. Menunggu persetujuan Factory Manager.',
-            'machine' => $machine
+            'message' => 'Pengajuan buka kunci terkirim. Menunggu persetujuan dan berlaku sampai akhir bulan jadwal.',
+            'machine' => array_merge($machine->fresh()->load('unlockRequester')->toArray(), ['unlock_periods' => $machine->unlockPeriods()]),
         ]);
     }
 
@@ -483,59 +509,50 @@ class MachineController extends Controller
         }
 
         $machine = Machine::findOrFail($id);
-        
+
         $validated = $request->validate([
             'decision' => 'required|in:approved,rejected',
+            'request_id' => 'nullable|string',
             'notes' => $request->input('decision') === 'rejected' ? 'required|string|max:500' : 'nullable|string|max:500',
         ]);
 
-        // Find the latest pending unlock request for this machine
-        $unlockRequest = MachineUnlockRequest::where('machine_id', $machine->id)
-            ->where('status', 'pending')
-            ->latest()
-            ->first();
+        MachineUnlockRequest::expireStale();
 
-        // "Akhir bulan ini" menurut waktu lokal (WIB), disimpan dalam zona waktu aplikasi (UTC).
-        // Tanpa ini, now()->endOfMonth() jatuh di 23:59 UTC = 06:59 WIB tanggal 1 bulan berikutnya.
-        $unlockExpiresAt = now('Asia/Jakarta')->endOfMonth()->setTimezone(config('app.timezone'));
+        $query = MachineUnlockRequest::where('machine_id', $machine->id)->where('status', 'pending');
+        if (!empty($validated['request_id'])) {
+            $query->where('id', $validated['request_id']);
+        }
+        $unlockRequest = $query->latest()->first();
 
-        if ($validated['decision'] === 'approved') {
-            $machine->update([
-                'unlock_status' => 'approved',
-                'unlock_expires_at' => $unlockExpiresAt,
-                'unlock_approved_by_id' => $user->id,
-                'unlock_approved_at' => now(),
-                'unlock_approval_notes' => $validated['notes'] ?? null,
-                'is_locked' => false,
-            ]);
-            $action = 'Menyetujui';
-        } else {
-            $machine->update([
-                'unlock_status' => 'rejected',
-                'unlock_expires_at' => null,
-                'unlock_approved_by_id' => $user->id,
-                'unlock_approved_at' => now(),
-                'unlock_approval_notes' => $validated['notes'] ?? null,
-            ]);
-            $action = 'Menolak';
+        if (!$unlockRequest) {
+            return response()->json(['message' => 'Pengajuan ini sudah tidak menunggu keputusan (diputuskan atau kedaluwarsa di akhir bulan).'], 409);
         }
 
-        // Update the unlock request record
-        if ($unlockRequest) {
-            $unlockRequest->update([
-                'status' => $validated['decision'],
-                'approved_by_id' => $user->id,
-                'approved_at' => now(),
-                'approval_notes' => $validated['notes'] ?? null,
-                'expires_at' => $validated['decision'] === 'approved' ? $unlockExpiresAt : null,
-            ]);
-        }
+        $approved = $validated['decision'] === 'approved';
+        $unlockRequest->update([
+            'status' => $validated['decision'],
+            'approved_by_id' => $user->id,
+            'approved_at' => now(),
+            'approval_notes' => $validated['notes'] ?? null,
+            // Berlaku paling lama sampai akhir bulan jadwal.
+            'expires_at' => $approved ? $unlockRequest->expires_at : null,
+        ]);
 
+        if ($approved) {
+            $machine->update(['is_locked' => false]);
+        }
+        $machine->update([
+            'unlock_approved_by_id' => $user->id,
+            'unlock_approval_notes' => $validated['notes'] ?? null,
+        ]);
+        $machine->refreshUnlockMirror();
+
+        $action = $approved ? 'Menyetujui' : 'Menolak';
         ActivityLog::log('Persetujuan Unlock', "{$action} pengajuan buka kunci untuk mesin: {$machine->name}");
 
         return response()->json([
             'message' => "Pengajuan buka kunci berhasil di-{$validated['decision']}.",
-            'machine' => $machine
+            'machine' => $machine->fresh(),
         ]);
     }
 
@@ -547,6 +564,7 @@ class MachineController extends Controller
             return response()->json(['message' => 'Unauthorized.'], 403);
         }
 
+        MachineUnlockRequest::expireStale();
         $query = MachineUnlockRequest::with(['machine', 'requester', 'approver']);
 
         // Filter by user's city unless city is 'both'
@@ -560,11 +578,13 @@ class MachineController extends Controller
             'pending' => 'Menunggu Persetujuan',
             'approved' => 'Disetujui',
             'rejected' => 'Ditolak',
+            'expired' => 'Kedaluwarsa',
         ];
 
-        $requests = $query->orderByDesc('created_at')
-            ->get()
-            ->map(function ($r) use ($statusLabels) {
+        $all = $query->orderByDesc('created_at')->get();
+        $usedKeys = $this->usedUnlockKeys($all);
+        $requests = $all
+            ->map(function ($r) use ($statusLabels, $usedKeys) {
                 return [
                     'id'                       => $r->machine->id,
                     'unlock_request_id'        => $r->id,
@@ -572,10 +592,11 @@ class MachineController extends Controller
                     'kode'                     => $r->machine->kode,
                     'location'                 => $r->machine->location,
                     'kota'                     => $r->machine->kota,
-                    'unlock_status'            => $r->status,
-                    'unlock_status_label'      => $statusLabels[$r->status] ?? ucfirst($r->status),
+                    'unlock_status'            => $status = $this->displayUnlockStatus($r, $usedKeys),
+                    'unlock_status_label'      => $statusLabels[$status] ?? ucfirst($status),
                     'unlock_reason'            => $r->reason,
                     'unlock_requested_period'  => $r->requested_period,
+                    'period_date'              => $r->period_date?->toDateString(),
                     'last_unlock_request_at'   => $r->created_at,
                     'unlock_expires_at'        => $r->expires_at,
                     'unlock_requested_by_id'   => $r->requested_by_id,
@@ -590,6 +611,28 @@ class MachineController extends Controller
         return response()->json($requests);
     }
 
+    /** Kunci "machine|tanggal periode" untuk pengajuan yang jadwalnya sudah dibuatkan laporan. */
+    private function usedUnlockKeys($requests): array
+    {
+        $machineIds = $requests->pluck('machine_id')->unique()->all();
+        if (!$machineIds) return [];
+        return \App\Models\MaintenanceRecord::whereIn('machine_id', $machineIds)
+            ->whereNotNull('scheduled_period_date')
+            ->get(['machine_id', 'scheduled_period_date'])
+            ->mapWithKeys(fn ($rec) => [$rec->machine_id . '|' . \Carbon\Carbon::parse($rec->scheduled_period_date)->toDateString() => true])
+            ->all();
+    }
+
+    /** Pengajuan disetujui yang lewat masa berlaku dan tidak dipakai untuk membuat laporan tampil sebagai kedaluwarsa. */
+    private function displayUnlockStatus(MachineUnlockRequest $r, array $usedKeys): string
+    {
+        if ($r->status === 'approved' && $r->expires_at && $r->expires_at->isPast()
+            && !isset($usedKeys[$r->machine_id . '|' . $r->period_date?->toDateString()])) {
+            return 'expired';
+        }
+        return $r->status;
+    }
+
     public function myUnlockRequests(Request $request)
     {
         $userId = $request->user()->id;
@@ -598,13 +641,17 @@ class MachineController extends Controller
             'pending' => 'Menunggu Persetujuan',
             'approved' => 'Disetujui',
             'rejected' => 'Ditolak',
+            'expired' => 'Kedaluwarsa',
         ];
 
-        $requests = MachineUnlockRequest::with(['machine', 'approver'])
+        MachineUnlockRequest::expireStale();
+        $all = MachineUnlockRequest::with(['machine', 'approver'])
             ->where('requested_by_id', $userId)
             ->orderByDesc('created_at')
-            ->get()
-            ->map(function ($r) use ($statusLabels) {
+            ->get();
+        $usedKeys = $this->usedUnlockKeys($all);
+        $requests = $all
+            ->map(function ($r) use ($statusLabels, $usedKeys) {
                 return [
                     'id'                       => $r->machine->id,
                     'unlock_request_id'        => $r->id,
@@ -612,10 +659,11 @@ class MachineController extends Controller
                     'kode'                     => $r->machine->kode,
                     'location'                 => $r->machine->location,
                     'kota'                     => $r->machine->kota,
-                    'unlock_status'            => $r->status,
-                    'unlock_status_label'      => $statusLabels[$r->status] ?? ucfirst($r->status),
+                    'unlock_status'            => $status = $this->displayUnlockStatus($r, $usedKeys),
+                    'unlock_status_label'      => $statusLabels[$status] ?? ucfirst($status),
                     'unlock_reason'            => $r->reason,
                     'unlock_requested_period'  => $r->requested_period,
+                    'period_date'              => $r->period_date?->toDateString(),
                     'last_unlock_request_at'   => $r->created_at,
                     'unlock_expires_at'        => $r->expires_at,
                     'unlock_approved_at'       => $r->approved_at,

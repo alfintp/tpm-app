@@ -12,10 +12,10 @@
       <div class="flex gap-3 rounded-md border border-amber-300 bg-amber-50 p-3">
         <Lock class="mt-0.5 size-5 shrink-0 text-amber-800" aria-hidden="true" />
         <div>
-          <p class="text-sm font-semibold text-amber-900">Mesin terkunci atau kedaluwarsa</p>
+          <p class="text-sm font-semibold text-amber-900">Jadwal ini terkunci</p>
           <p class="mt-0.5 text-sm text-amber-900">
-            Jadwal maintenance mesin ini sudah terlewat atau belum masuk jendela pengerjaan.
-            Isi alasan pengajuan agar pengisian laporan bisa dibuka.
+            Pengajuan hanya membuka jadwal ini. Berlaku sampai akhir bulan jadwal, dan laporan dihitung terlambat.
+            Pengajuan yang belum diputuskan sampai akhir bulan kedaluwarsa sendiri.
           </p>
         </div>
       </div>
@@ -55,7 +55,8 @@ import ModalShell from './ModalShell.vue';
 const props = defineProps({
   show: Boolean,
   machine: Object,
-  requestedPeriod: String
+  requestedPeriod: String,
+  periodDate: String, // Y-m-d, jadwal yang ingin dibuka
 });
 
 const emit = defineEmits(['close', 'submitted']);
@@ -71,12 +72,13 @@ const handleClose = () => {
 };
 
 const submitRequest = async () => {
-  if (!reason.value.trim() || !props.machine?.id) return;
+  if (!reason.value.trim() || !props.machine?.id || !props.periodDate) return;
 
   loading.value = true;
   try {
     const response = await axios.post(`/api/machines/${props.machine.id}/request-unlock`, {
       reason: reason.value.trim(),
+      period_date: props.periodDate,
       requested_period: props.requestedPeriod
     });
 

@@ -4,6 +4,7 @@
       <li class="badge badge-amber">{{ pendingCount }} menunggu</li>
       <li class="badge badge-green">{{ approvedCount }} disetujui</li>
       <li class="badge badge-red">{{ rejectedCount }} ditolak</li>
+      <li v-if="expiredCount" class="badge badge-slate">{{ expiredCount }} kedaluwarsa</li>
     </ul>
 
     <DataTable
@@ -18,11 +19,12 @@
       mobile-cards
       dense
       :paginate="false"
+      row-key="unlock_request_id"
     >
       <template #cell-name="{ row }">
         <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
           <button type="button" class="whitespace-normal break-words text-left text-base font-semibold text-slate-900 hover:text-brand-gradation hover:underline" @click.stop="$emit('go-to-machine', row.id)">{{ row.name }}</button>
-          <span v-if="row.unlock_requested_period" class="badge badge-slate">Jadwal {{ row.unlock_requested_period }}</span>
+          <span v-if="row.period_date || row.unlock_requested_period" class="badge badge-slate">Jadwal {{ row.period_date ? periodLabel(row.period_date) : row.unlock_requested_period }}</span>
         </div>
       </template>
 
@@ -64,9 +66,11 @@ const columns = [
   { key: 'unlock_status', label: 'Status', width: 'w-56', cellClass: 'whitespace-normal' },
 ];
 
-const statusBadge = (s) => ({ pending: 'badge-amber', approved: 'badge-green', rejected: 'badge-red' }[s] ?? 'badge-slate');
+const statusBadge = (s) => ({ pending: 'badge-amber', approved: 'badge-green', rejected: 'badge-red', expired: 'badge-slate' }[s] ?? 'badge-slate');
 
 const pendingCount  = computed(() => props.items.filter(i => i.unlock_status === 'pending').length);
 const approvedCount = computed(() => props.items.filter(i => i.unlock_status === 'approved').length);
 const rejectedCount = computed(() => props.items.filter(i => i.unlock_status === 'rejected').length);
+const expiredCount = computed(() => props.items.filter(i => i.unlock_status === 'expired').length);
+const periodLabel = (d) => new Date(d + 'T00:00:00').toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
 </script>
